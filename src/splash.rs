@@ -146,7 +146,7 @@ impl Splash {
         painter.rect_stroke(
             panel,
             0.0,
-            Stroke::new(1.0, RAIL.gamma_multiply(0.25)),
+            Stroke::new(1.0_f32, RAIL.gamma_multiply(0.25)),
             egui::StrokeKind::Inside,
         );
         optics(&painter.with_clip_rect(panel), panel, focus, seconds);
@@ -155,7 +155,7 @@ impl Splash {
             painter.vline(
                 edge + 1.0,
                 rect.y_range(),
-                Stroke::new(2.0, RAIL.gamma_multiply(0.58)),
+                Stroke::new(2.0_f32, RAIL.gamma_multiply(0.58)),
             );
         }
     }
@@ -192,7 +192,7 @@ fn brand(painter: &Painter, position: Pos2, tagline: &str, width: f32) {
 fn optics(painter: &Painter, panel: Rect, focus: f32, seconds: f32) {
     let target = panel.left_top() + panel.size() * Vec2::new(0.54, 0.51);
     let radius = panel.width() * (0.40 - 0.105 * focus);
-    let stroke = Stroke::new(1.5, RAIL.gamma_multiply(0.55 + focus * 0.33));
+    let stroke = Stroke::new(1.5_f32, RAIL.gamma_multiply(0.55 + focus * 0.33));
     for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
         let corner = target + Vec2::new(x, y) * radius;
         painter.line_segment([corner, corner - Vec2::new(x * 13.0, 0.0)], stroke);
@@ -205,7 +205,7 @@ fn optics(painter: &Painter, panel: Rect, focus: f32, seconds: f32) {
         painter.vline(
             x,
             panel.y_range().shrink(16.0),
-            Stroke::new(1.25, RAIL.gamma_multiply(alpha * 0.70)),
+            Stroke::new(1.25_f32, RAIL.gamma_multiply(alpha * 0.70)),
         );
     }
     painter.circle_filled(
