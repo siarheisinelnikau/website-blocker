@@ -4,5 +4,5 @@
     "WebsiteBlocker-Companion-v{version}.zip"
   ],
   "checksumName": "checksums.txt",
-  "body": "WebsiteBlocker 0.7.0 adds two improvements to Windows startup.\n\n- The branded launch splash briefly fades over the main window. Turn off **Show splash screen on launch** under **Settings → Appearance** to open directly. The preference is saved locally, and the splash respects Windows animation settings.\n- A second desktop launch exits quietly while the first instance owns the same data directory. The browser companion can continue to connect while the desktop is open.\n\nDownload WebsiteBlocker-v0.7.0.exe for Windows x64. The companion ZIP includes the unpacked Chromium extension. Builds remain unsigned."
+  "body": "WebsiteBlocker 0.7.1 gives the Windows launch splash a new illustrated focus sequence.\n\n- A cobalt lens opens over browser panes, moves through a focus sweep, and uncovers the live workspace. A click, tap, or key press skips the animation. Windows reduced-motion settings show a brief still instead.\n- The existing **Show splash screen on launch** setting stays under **Settings → Appearance**. Turning it off takes you directly to the main window.\n\nDownload WebsiteBlocker-v0.7.1.exe for Windows x64. The companion ZIP includes the unpacked Chromium extension. Builds remain unsigned."
 }

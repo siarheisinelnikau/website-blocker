@@ -63,6 +63,11 @@ assert samples["restored_settled"]["window_minimized"] is False
 assert samples["hidden_end"]["window_visible"] is False
 assert samples["restored_settled"]["counters"]["presents"] > samples["minimized_end"]["counters"]["presents"], "Restore did not present the retained frame"
 print("Finite arrival + connection transition:", samples["restored_settled"]["counters"]["layouts"], "layouts before returning to idle")
+launch = samples["settled_start"]["counters"]
+if launch.get("splash_frames"):
+    assert launch["splash_cleared_ms"] is not None, "Splash did not clear before the settled sample"
+    duration = launch["splash_cleared_ms"] - launch["splash_first_ms"]
+    print(f"Launch splash: {duration:.1f} ms from first splash presentation to the main window; {launch['splash_frames']} splash frames")
 for label, start, end in (
     ("Visible idle", "settled_start", "visible_idle_end"),
     ("Minimized", "visible_idle_end", "minimized_end"),

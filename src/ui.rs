@@ -2,7 +2,10 @@ macro_rules! localized {
     ($language:expr, $($value:tt)*) => { $language.message(&format!($($value)*)) };
 }
 
-use crate::ui_motion::{ACCENT, Motion, Splash};
+use crate::{
+    splash::{self, Capture as SplashCapture, Splash},
+    ui_motion::{ACCENT, Motion},
+};
 use chrono::Utc;
 fn primary(ui: &mut egui::Ui, label: impl Into<String>) -> egui::Response {
     ui.add(
@@ -103,7 +106,7 @@ enum UpdateJob {
 enum Event {
     ExternalState(State),
     Activity(website_blocker::activity::Activity),
-    State(Result<State, String>, bool),
+    State(Result<State, String>, bool, Option<egui::ColorImage>),
     InstallResult(String),
     Update(Result<Option<Update>, String>),
     Progress(u64, Option<u64>),
@@ -187,7 +190,7 @@ pub struct App {
     applied_theme: Theme,
     startup_pending: bool,
     splash: Option<Splash>,
-    capture_splash: bool,
+    capture_splash: Option<SplashCapture>,
     capturing: bool,
     ready: bool,
     busy: bool,
@@ -252,6 +255,13 @@ impl App {
         let (event_tx, events) = mpsc::sync_channel(32);
         let (jobs, state_rx) = mpsc::sync_channel(8);
         let (updates, update_rx) = mpsc::sync_channel(2);
+        let capture = std::env::var("WEBSITEBLOCKER_CAPTURE").ok();
+        let capture_screen = capture
+            .as_deref()
+            .and_then(|value| value.split_once('|'))
+            .map(|(screen, _)| screen);
+        let capture_splash = capture_screen.and_then(SplashCapture::from_screen);
+        let may_show_splash = capture.is_none() || capture_splash.is_some();
         let state_wake = wake.clone();
         let state_store = store.clone();
         let state_events = event_tx.clone();
@@ -259,6 +269,7 @@ impl App {
             let mut last_setup: Option<Result<Overview, String>> = None;
             let mut last_revision = None;
             let mut last_activity = website_blocker::activity::Activity::default();
+            let mut first_load = true;
             while let Ok(job) = state_rx.recv() {
                 let event = match job {
                     StateJob::Load => {
@@ -273,7 +284,17 @@ impl App {
                         if let Ok(state) = &result {
                             last_revision = Some(state.revision);
                         }
-                        Event::State(result, true)
+                        let artwork = if std::mem::take(&mut first_load)
+                            && may_show_splash
+                            && result
+                                .as_ref()
+                                .is_ok_and(|state| state.show_splash_on_launch)
+                        {
+                            splash::artwork()
+                        } else {
+                            None
+                        };
+                        Event::State(result, true, artwork)
                     }
                     StateJob::Apply(change) => {
                         let reload_editor = matches!(&change, Change::Rules { .. });
@@ -281,7 +302,7 @@ impl App {
                         if let Ok(state) = &result {
                             last_revision = Some(state.revision);
                         }
-                        Event::State(result, reload_editor)
+                        Event::State(result, reload_editor, None)
                     }
                     StateJob::SetupScan(force) => {
                         let activity = website_blocker::activity::summary(&state_store);
@@ -351,11 +372,6 @@ impl App {
                 wake();
             }
         });
-        let capture = std::env::var("WEBSITEBLOCKER_CAPTURE").ok();
-        let capture_screen = capture
-            .as_deref()
-            .and_then(|value| value.split_once('|'))
-            .map(|(screen, _)| screen);
         let mut app = Self {
             store_dir: store.dir,
             jobs,
@@ -365,7 +381,7 @@ impl App {
             applied_theme: Theme::Light,
             startup_pending: true,
             splash: None,
-            capture_splash: capture_screen == Some("splash"),
+            capture_splash,
             capturing: capture.is_some(),
             ready: false,
             busy: false,
@@ -478,16 +494,20 @@ impl App {
                         .into();
                     }
                 }
-                Event::State(result, mut reload_editor) => {
+                Event::State(result, mut reload_editor, artwork) => {
                     let initial_load = std::mem::take(&mut self.startup_pending);
                     self.busy = false;
                     match result {
                         Ok(state) => {
                             if initial_load
                                 && state.show_splash_on_launch
-                                && (!self.capturing || self.capture_splash)
+                                && (!self.capturing || self.capture_splash.is_some())
                             {
-                                self.splash = Some(Splash::new(&self.motion));
+                                let animate =
+                                    self.capture_splash.map_or(self.motion.enabled(), |phase| {
+                                        phase != SplashCapture::Reduced
+                                    });
+                                self.splash = Some(Splash::new(ctx, animate, artwork));
                             }
                             let clean = self.editor_clean();
                             let compatible_draft = self.editor_revision == self.state.revision;
@@ -1276,7 +1296,7 @@ impl App {
         }
     }
 
-    pub fn render(&mut self, ctx: &egui::Context) -> bool {
+    pub fn render(&mut self, ctx: &egui::Context) -> Option<Duration> {
         self.receive(ctx);
         let l = self.state.language;
         let now = Utc::now().timestamp();
@@ -1360,11 +1380,15 @@ impl App {
                     }
                 });
             });
-        if self.splash.as_mut().is_some_and(|splash| splash.paint(ctx)) {
-            return true;
+        if let Some(elapsed) = self
+            .splash
+            .as_mut()
+            .and_then(|splash| splash.paint(ctx, l.t("Less distraction. More intention.")))
+        {
+            return Some(elapsed);
         }
         self.splash = None;
-        false
+        None
     }
 }
 

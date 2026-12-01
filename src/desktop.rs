@@ -1,5 +1,5 @@
 //! Reactive CPU rasterization with retained bitmap presentation (Win32 GDI on Windows).
-use crate::ui::App;
+use crate::{splash::Capture as SplashCapture, ui::App};
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use serde::Serialize;
 use std::{
@@ -32,6 +32,8 @@ struct Counters {
     unchanged_scenes_skipped: u64,
     diagnostic_input_ignored: u64,
     splash_frames: u64,
+    splash_first_ms: Option<f64>,
+    splash_cleared_ms: Option<f64>,
     layout_max_ms: f64,
     raster_max_ms: f64,
     present_max_ms: f64,
@@ -76,7 +78,7 @@ struct View {
 
 struct Capture {
     path: PathBuf,
-    splash: bool,
+    splash: Option<SplashCapture>,
 }
 
 struct Host {
@@ -110,15 +112,16 @@ pub fn run(store: Store) -> Result<(), String> {
             let (screen, path) = value
                 .split_once('|')
                 .ok_or("Capture expects screen|absolute.png.")?;
-            if !["focus", "rules", "settings", "browser", "splash"].contains(&screen)
+            let splash = SplashCapture::from_screen(screen);
+            if (splash.is_none() && !["focus", "rules", "settings", "browser"].contains(&screen))
                 || !PathBuf::from(path).is_absolute()
                 || !path.ends_with(".png")
             {
                 return Err(
-                    "Choose focus, rules, settings, browser or splash and an absolute PNG output path.".to_string(),
+                    "Choose focus, rules, settings, browser or a splash phase and an absolute PNG output path.".to_string(),
                 );
             }
-            Ok(Capture { path: PathBuf::from(path), splash: screen == "splash" })
+            Ok(Capture { path: PathBuf::from(path), splash })
         })
         .transpose()?;
     let diagnostic = std::env::var_os("WEBSITEBLOCKER_DIAGNOSTICS").map(PathBuf::from);
@@ -241,10 +244,10 @@ impl Host {
             .viewports
             .insert(egui::ViewportId::ROOT, view.viewport.clone());
         let started = Instant::now();
-        let mut splash_visible = false;
+        let mut splash_elapsed = None;
         let output = self
             .ctx
-            .run(input, |ctx| splash_visible = self.app.render(ctx));
+            .run(input, |ctx| splash_elapsed = self.app.render(ctx));
         if self.report.counters.layouts < 2 {
             trace(&self.diagnostic, "draw: layout complete");
         }
@@ -311,7 +314,14 @@ impl Host {
                 .raster_max_ms
                 .max(raster_start.elapsed().as_secs_f64() * 1000.0);
             self.present()?;
-            self.report.counters.splash_frames += u64::from(splash_visible);
+            let counters = &mut self.report.counters;
+            let presented_at = self.start.elapsed().as_secs_f64() * 1000.0;
+            if splash_elapsed.is_some() {
+                counters.splash_frames += 1;
+                counters.splash_first_ms.get_or_insert(presented_at);
+            } else if counters.splash_first_ms.is_some() {
+                counters.splash_cleared_ms.get_or_insert(presented_at);
+            }
         } else if view.needs_present {
             self.report.counters.cached_blits += 1;
             self.present()?;
@@ -344,15 +354,16 @@ impl Host {
             trace(&self.diagnostic, "draw: present complete");
         }
         if let Some(capture) = &self.capture
-            && (capture.splash || self.app.capture_ready())
+            && (capture.splash.is_some() || self.app.capture_ready())
         {
-            if capture.splash && !splash_visible {
-                return Err(
-                    "The launch splash is disabled or settings could not be loaded.".into(),
-                );
+            if let Some(phase) = capture.splash {
+                let elapsed = splash_elapsed.ok_or("The requested splash phase did not render.")?;
+                if elapsed < phase.time() {
+                    return Ok(());
+                }
             }
             self.capture_frames += 1;
-            if capture.splash || self.capture_frames >= 3 {
+            if capture.splash.is_some() || self.capture_frames >= 3 {
                 let view = self.view.as_ref().unwrap();
                 let rgba: Vec<_> = view
                     .bitmap
@@ -625,8 +636,9 @@ impl ApplicationHandler<Wake> for Host {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now()));
             return;
         }
-        if self.capture.is_some()
-            && (self.start.elapsed() > Duration::from_secs(10) || self.report.counters.layouts > 24)
+        if let Some(capture) = &self.capture
+            && (self.start.elapsed() > Duration::from_secs(10)
+                || self.report.counters.layouts > if capture.splash.is_some() { 120 } else { 24 })
         {
             self.fail(
                 event_loop,

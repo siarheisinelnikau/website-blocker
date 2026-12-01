@@ -2,11 +2,11 @@
 
 A local, voluntary focus tool for Chrome and Edge. **The extension works on its own. The Windows EXE is optional.** Manage website lists, allowlists, recurring schedules, focus timers and deliberate breaks directly in your browser. Connect the desktop app if you want the same settings on both sides.
 
-**Version 0.7.0 · Windows x64 desktop preview · Chromium Manifest V3 extension.** Independent implementation with no affiliation to Cold Turkey and no copied code or assets.
+**Version 0.7.1 · Windows x64 desktop preview · Chromium Manifest V3 extension.** Independent implementation with no affiliation to Cold Turkey and no copied code or assets.
 
 ## Start without an EXE
 
-1. Extract `WebsiteBlocker-Companion-v0.7.0.zip` into a permanent folder.
+1. Extract `WebsiteBlocker-Companion-v0.7.1.zip` into a permanent folder.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, choose **Load unpacked**, and select the extracted **extension** folder.
 3. Open WebsiteBlocker from the browser toolbar and choose **Open focus studio**. The studio also opens after first installation.
 4. In **Websites**, edit a list and choose **Save website rules**. Start a timer in **Focus**, or add a recurring schedule to your list.
@@ -36,7 +36,7 @@ news.example.net/feed
 
 ## Optional desktop synchronization
 
-Keep `WebsiteBlocker-v0.7.0.exe` in a permanent folder. In the app, choose **Settings → Connect browser → Connect Chrome/Edge**. This prepares the embedded extension and per-user native registration. If the extension is already installed, keep that copy and choose **Sync with desktop** in its Settings. Otherwise follow the wizard's **Load unpacked** instructions. Browser consent remains explicit.
+Keep `WebsiteBlocker-v0.7.1.exe` in a permanent folder. In the app, choose **Settings → Connect browser → Connect Chrome/Edge**. This prepares the embedded extension and per-user native registration. If the extension is already installed, keep that copy and choose **Sync with desktop** in its Settings. Otherwise follow the wizard's **Load unpacked** instructions. Browser consent remains explicit.
 
 Lists, allowlists, schedules, focus sessions, breaks, language and theme synchronize in both directions. Sync normally runs every 30 seconds while the browser is awake; the desktop refreshes visible state periodically. Closing the app or removing the EXE does not stop browser enforcement, timers or local editing. Edits wait locally until the desktop becomes available again.
 
@@ -68,8 +68,8 @@ python scripts/Inspect-Package.py
 Cargo uses a repository-local target directory, at most two jobs and the static MSVC CRT. Builds/checks do not launch the UI or install extensions. Expected artifacts:
 
 ```text
-dist/WebsiteBlocker-v0.7.0.exe
-dist/WebsiteBlocker-Companion-v0.7.0.zip
+dist/WebsiteBlocker-v0.7.1.exe
+dist/WebsiteBlocker-Companion-v0.7.1.zip
 dist/checksums.txt
 ```
 
@@ -100,7 +100,7 @@ Real Chrome rendering with local example-domain fixtures:
 
 ![Russian block page in the dark theme at a narrow phone width](docs/images/blocked-ru-dark.png)
 
-### Windows desktop v0.7.0
+### Windows desktop v0.7.1
 
 Client-area captures use the same CPU/GDI renderer as the Windows app.
 
@@ -114,7 +114,11 @@ Client-area captures use the same CPU/GDI renderer as the Windows app.
 
 ![Russian desktop settings in the dark theme](docs/images/settings-ru-dark.png)
 
-![Branded WebsiteBlocker launch splash](docs/images/splash.png)
+![Opening of the launch animation, with the WebsiteBlocker wordmark and focus lens](docs/images/splash.png)
+
+![The focus sweep settles around the browser pane](docs/images/splash-reveal.png)
+
+![The shutter reveals the live Focus workspace](docs/images/splash-handoff.png)
 
 ## Privacy and limits
 

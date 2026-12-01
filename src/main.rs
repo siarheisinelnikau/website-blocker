@@ -2,6 +2,7 @@
 
 mod desktop;
 mod instance;
+mod splash;
 mod ui;
 mod ui_motion;
 

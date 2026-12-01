@@ -12,7 +12,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("exe", nargs="?")
 parser.add_argument("--language", choices=["en", "ru", "fr", "de", "es", "it"], default="en")
 parser.add_argument("--theme", choices=["light", "dark"], default="light")
-parser.add_argument("--screens", nargs="+", choices=["focus", "rules", "settings", "browser", "splash"], default=["focus", "rules", "settings", "browser"])
+parser.add_argument("--screens", nargs="+", choices=["focus", "rules", "settings", "browser", "splash", "splash-reveal", "splash-handoff", "splash-reduced"], default=["focus", "rules", "settings", "browser"])
 parser.add_argument("--output-dir", type=Path, default=root / "docs/images")
 args = parser.parse_args()
 exe = Path(args.exe).resolve() if args.exe else root / f"dist/WebsiteBlocker-v{version}.exe"
