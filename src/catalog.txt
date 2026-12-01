@@ -114,6 +114,7 @@ Waiting for the browser companion. Complete step 2 if it has not been added yet.
 Settings|Настройки|Paramètres|Einstellungen|Ajustes|Impostazioni
 Updates|Обновления|Mises à jour|Aktualisierungen|Actualizaciones|Aggiornamenti
 Check for updates on startup|Проверять обновления при запуске|Vérifier les mises à jour au démarrage|Beim Start nach Updates suchen|Buscar actualizaciones al iniciar|Cerca aggiornamenti all’avvio
+Show splash screen on launch|Показывать заставку при запуске|Afficher l’écran de démarrage au lancement|Startbildschirm beim Öffnen anzeigen|Mostrar la pantalla de inicio al abrir|Mostra la schermata iniziale all’avvio
 Check for updates|Проверить обновления|Rechercher des mises à jour|Nach Updates suchen|Buscar actualizaciones|Cerca aggiornamenti
 Version {} is available. Your settings will be preserved; the app will restart.|Доступна версия {}. Настройки сохранятся; приложение перезапустится.|Version {} disponible. Vos paramètres seront conservés ; l’application redémarrera.|Version {} verfügbar. Einstellungen bleiben erhalten; die App wird neu gestartet.|Versión {} disponible. Se conservarán los ajustes; la aplicación se reiniciará.|Versione {} disponibile. Le impostazioni saranno conservate; l’app verrà riavviata.
 Download and install|Скачать и установить|Télécharger et installer|Herunterladen und installieren|Descargar e instalar|Scarica e installa

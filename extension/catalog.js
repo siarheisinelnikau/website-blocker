@@ -928,6 +928,14 @@ export const catalogs = {
     "Buscar actualizaciones al iniciar",
     "Cerca aggiornamenti all’avvio"
   ],
+  "Show splash screen on launch": [
+    "Show splash screen on launch",
+    "Показывать заставку при запуске",
+    "Afficher l’écran de démarrage au lancement",
+    "Startbildschirm beim Öffnen anzeigen",
+    "Mostrar la pantalla de inicio al abrir",
+    "Mostra la schermata iniziale all’avvio"
+  ],
   "Check for updates": [
     "Check for updates",
     "Проверить обновления",

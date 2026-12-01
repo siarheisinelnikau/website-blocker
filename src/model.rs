@@ -182,10 +182,16 @@ pub struct State {
     pub pause_until: i64,
     pub next_break: i64,
     pub startup_updates: bool,
+    #[serde(default = "splash_enabled")]
+    pub show_splash_on_launch: bool,
     #[serde(default)]
     pub language: Language,
     #[serde(default)]
     pub theme: Theme,
+}
+
+fn splash_enabled() -> bool {
+    true
 }
 
 impl Default for State {
@@ -205,6 +211,7 @@ impl Default for State {
             pause_until: 0,
             next_break: 0,
             startup_updates: true,
+            show_splash_on_launch: splash_enabled(),
             language: Language::default(),
             theme: Theme::default(),
         }

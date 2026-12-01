@@ -49,6 +49,7 @@ pub enum Change {
     Stop(String),
     Break(String),
     StartupUpdates(bool),
+    ShowSplashOnLaunch(bool),
     Appearance {
         language: Language,
         theme: Theme,
@@ -107,6 +108,7 @@ impl Store {
             }
         }
         next.startup_updates = current.startup_updates;
+        next.show_splash_on_launch = current.show_splash_on_launch;
         next.revision = current
             .revision
             .checked_add(1)
@@ -156,7 +158,8 @@ impl Store {
     pub fn apply(&self, change: Change, now: i64) -> Result<State, String> {
         let _lock = self.lock()?;
         let mut state = self.read_unlocked()?;
-        if state.focus.as_ref().is_some_and(|f| f.end <= now) {
+        let shared_change = !matches!(&change, Change::ShowSplashOnLaunch(_));
+        if shared_change && state.focus.as_ref().is_some_and(|f| f.end <= now) {
             state.focus = None;
         }
         match change {
@@ -182,6 +185,7 @@ impl Store {
             Change::Stop(phrase) => state.stop_focus(&phrase, now)?,
             Change::Break(phrase) => state.take_break(&phrase, now)?,
             Change::StartupUpdates(value) => state.startup_updates = value,
+            Change::ShowSplashOnLaunch(value) => state.show_splash_on_launch = value,
             Change::Appearance { language, theme } => {
                 state.language = language;
                 state.theme = theme;
@@ -189,10 +193,12 @@ impl Store {
             Change::Resume => state.pause_until = 0,
         }
         state.validate()?;
-        state.revision = state
-            .revision
-            .checked_add(1)
-            .ok_or("Settings revision overflow.")?;
+        if shared_change {
+            state.revision = state
+                .revision
+                .checked_add(1)
+                .ok_or("Settings revision overflow.")?;
+        }
         atomic_write(
             &self.dir.join("state.json"),
             &serde_json::to_vec_pretty(&state).map_err(|e| e.to_string())?,

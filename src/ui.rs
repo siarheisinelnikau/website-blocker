@@ -2,8 +2,8 @@ macro_rules! localized {
     ($language:expr, $($value:tt)*) => { $language.message(&format!($($value)*)) };
 }
 
+use crate::ui_motion::{ACCENT, Motion, Splash};
 use chrono::Utc;
-const ACCENT: Color32 = Color32::from_rgb(54, 92, 206);
 fn primary(ui: &mut egui::Ui, label: impl Into<String>) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(label.into()).color(Color32::WHITE))
@@ -185,6 +185,10 @@ pub struct App {
     events: Receiver<Event>,
     state: State,
     applied_theme: Theme,
+    startup_pending: bool,
+    splash: Option<Splash>,
+    capture_splash: bool,
+    capturing: bool,
     ready: bool,
     busy: bool,
     update_busy: bool,
@@ -215,13 +219,17 @@ pub struct App {
     companion_folder: Option<String>,
     pub close_requested: bool,
     pub diagnostic: bool,
-    motion: crate::ui_motion::Motion,
+    motion: Motion,
     editor_revision: u64,
     activity: website_blocker::activity::Activity,
 }
 
 impl App {
-    pub fn with_context(ui_context: &egui::Context, store: Store) -> Self {
+    pub fn with_context(
+        ui_context: &egui::Context,
+        store: Store,
+        wake: impl Fn() + Clone + Send + 'static,
+    ) -> Self {
         apply_theme(ui_context, Theme::Light);
         ui_context.all_styles_mut(|style| {
             style
@@ -244,7 +252,7 @@ impl App {
         let (event_tx, events) = mpsc::sync_channel(32);
         let (jobs, state_rx) = mpsc::sync_channel(8);
         let (updates, update_rx) = mpsc::sync_channel(2);
-        let ctx = ui_context.clone();
+        let state_wake = wake.clone();
         let state_store = store.clone();
         let state_events = event_tx.clone();
         std::thread::spawn(move || {
@@ -280,14 +288,14 @@ impl App {
                         if activity != last_activity {
                             last_activity = activity.clone();
                             let _ = state_events.send(Event::Activity(activity));
-                            ctx.request_repaint();
+                            state_wake();
                         }
                         if let Ok(state) = state_store.load()
                             && last_revision != Some(state.revision)
                         {
                             last_revision = Some(state.revision);
                             let _ = state_events.send(Event::ExternalState(state));
-                            ctx.request_repaint();
+                            state_wake();
                         }
                         let result =
                             setup::inspect(&state_store, &UserRegistry, Utc::now().timestamp());
@@ -321,10 +329,9 @@ impl App {
                 if state_events.send(event).is_err() {
                     break;
                 }
-                ctx.request_repaint();
+                state_wake();
             }
         });
-        let ctx = ui_context.clone();
         std::thread::spawn(move || {
             while let Ok(job) = update_rx.recv() {
                 let event = match job {
@@ -332,7 +339,7 @@ impl App {
                     UpdateJob::Install(update) => {
                         let result = updater::download(&update, |done, total| {
                             let _ = event_tx.try_send(Event::Progress(done, total));
-                            ctx.request_repaint();
+                            wake();
                         })
                         .and_then(updater::prepare_install);
                         Event::Install(result)
@@ -341,9 +348,14 @@ impl App {
                 if event_tx.send(event).is_err() {
                     break;
                 }
-                ctx.request_repaint();
+                wake();
             }
         });
+        let capture = std::env::var("WEBSITEBLOCKER_CAPTURE").ok();
+        let capture_screen = capture
+            .as_deref()
+            .and_then(|value| value.split_once('|'))
+            .map(|(screen, _)| screen);
         let mut app = Self {
             store_dir: store.dir,
             jobs,
@@ -351,11 +363,20 @@ impl App {
             events,
             state: State::default(),
             applied_theme: Theme::Light,
+            startup_pending: true,
+            splash: None,
+            capture_splash: capture_screen == Some("splash"),
+            capturing: capture.is_some(),
             ready: false,
             busy: false,
             update_busy: false,
             startup_checked: false,
-            tab: Tab::Focus,
+            tab: match capture_screen {
+                Some("settings") => Tab::Settings,
+                Some("rules") => Tab::Rules,
+                Some("browser") => Tab::Browser,
+                _ => Tab::Focus,
+            },
             message: "Loading local settings…".into(),
             update_message: String::new(),
             install_result: String::new(),
@@ -379,25 +400,14 @@ impl App {
             setup_message: String::new(),
             setup_wait_until: None,
             companion_folder: None,
-            motion: crate::ui_motion::Motion::default(),
+            motion: Motion::default(),
             editor_revision: 0,
             activity: website_blocker::activity::Activity::default(),
             close_requested: false,
-            diagnostic: std::env::var_os("WEBSITEBLOCKER_CAPTURE").is_some()
+            diagnostic: capture.is_some()
                 || std::env::var_os("WEBSITEBLOCKER_DIAGNOSTICS").is_some(),
         };
         app.submit(StateJob::Load);
-        if let Ok(value) = std::env::var("WEBSITEBLOCKER_CAPTURE")
-            && let Some((tab, path)) = value.split_once('|')
-        {
-            app.tab = match tab {
-                "settings" => Tab::Settings,
-                "rules" => Tab::Rules,
-                "browser" => Tab::Browser,
-                _ => Tab::Focus,
-            };
-            let _ = path;
-        }
         app
     }
 
@@ -469,9 +479,16 @@ impl App {
                     }
                 }
                 Event::State(result, mut reload_editor) => {
+                    let initial_load = std::mem::take(&mut self.startup_pending);
                     self.busy = false;
                     match result {
                         Ok(state) => {
+                            if initial_load
+                                && state.show_splash_on_launch
+                                && (!self.capturing || self.capture_splash)
+                            {
+                                self.splash = Some(Splash::new(&self.motion));
+                            }
                             let clean = self.editor_clean();
                             let compatible_draft = self.editor_revision == self.state.revision;
                             if state.revision != self.state.revision {
@@ -1100,30 +1117,39 @@ impl App {
         ui.small(
             l.t("Language and theme also apply to the browser companion after its next sync."),
         );
-        ui.add_space(10.0);
-        ui.separator();
-        ui.add_space(10.0);
-        self.connection_card(ui);
-        ui.add_space(10.0);
-        ui.separator();
-        ui.add_space(10.0);
-        ui.label(RichText::new(l.t("Updates")).size(19.0).strong());
-        let mut startup = self.state.startup_updates;
+        let mut show_splash = self.state.show_splash_on_launch;
         if ui
-            .checkbox(&mut startup, l.t("Check for updates on startup"))
+            .checkbox(&mut show_splash, l.t("Show splash screen on launch"))
             .changed()
         {
-            self.submit(StateJob::Apply(Change::StartupUpdates(startup)));
+            self.submit(StateJob::Apply(Change::ShowSplashOnLaunch(show_splash)));
         }
-        if ui
-            .add_enabled(
-                !self.update_busy,
-                egui::Button::new(l.t("Check for updates")),
-            )
-            .clicked()
-        {
-            self.update_job(UpdateJob::Check);
-        }
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+        self.connection_card(ui);
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+        ui.label(RichText::new(l.t("Updates")).size(19.0).strong());
+        ui.horizontal_wrapped(|ui| {
+            let mut startup = self.state.startup_updates;
+            if ui
+                .checkbox(&mut startup, l.t("Check for updates on startup"))
+                .changed()
+            {
+                self.submit(StateJob::Apply(Change::StartupUpdates(startup)));
+            }
+            if ui
+                .add_enabled(
+                    !self.update_busy,
+                    egui::Button::new(l.t("Check for updates")),
+                )
+                .clicked()
+            {
+                self.update_job(UpdateJob::Check);
+            }
+        });
         if !self.update_message.is_empty() {
             ui.label(l.message(&self.update_message));
         }
@@ -1197,6 +1223,9 @@ impl App {
     pub fn capture_ready(&self) -> bool {
         self.ready && !self.busy && self.setup_loaded
     }
+    pub fn startup_pending(&self) -> bool {
+        self.startup_pending
+    }
     pub fn diagnostic_connection_scene(&mut self) {
         if self.diagnostic {
             self.tab = Tab::Browser;
@@ -1247,7 +1276,7 @@ impl App {
         }
     }
 
-    pub fn render(&mut self, ctx: &egui::Context) {
+    pub fn render(&mut self, ctx: &egui::Context) -> bool {
         self.receive(ctx);
         let l = self.state.language;
         let now = Utc::now().timestamp();
@@ -1315,11 +1344,7 @@ impl App {
                         self.setup.edge.prepared,
                         self.setup_working
                     );
-                    let progress = self.motion.progress(
-                        ui,
-                        key,
-                        std::env::var_os("WEBSITEBLOCKER_CAPTURE").is_some(),
-                    );
+                    let progress = self.motion.progress(ui, key, self.capturing);
                     if self.tab == Tab::Browser {
                         self.draw_scene(ui, progress, l);
                     }
@@ -1335,6 +1360,11 @@ impl App {
                     }
                 });
             });
+        if self.splash.as_mut().is_some_and(|splash| splash.paint(ctx)) {
+            return true;
+        }
+        self.splash = None;
+        false
     }
 }
 
@@ -1352,6 +1382,32 @@ mod tests {
     }
 
     #[test]
+    fn saved_splash_preference_controls_each_launch() {
+        std::fs::create_dir_all(".test-output").unwrap();
+        let temp = tempfile::tempdir_in(".test-output").unwrap();
+        let store = Store {
+            dir: temp.path().into(),
+        };
+        store
+            .apply(Change::StartupUpdates(false), Utc::now().timestamp())
+            .unwrap();
+
+        for enabled in [true, false, true] {
+            let ctx = egui::Context::default();
+            let mut app = App::with_context(&ctx, store.clone(), || {});
+            settle(&mut app, &ctx);
+            assert!(!app.startup_pending());
+            assert_eq!(app.state.show_splash_on_launch, enabled);
+            assert_eq!(app.splash.take().is_some(), enabled);
+            app.submit(StateJob::Apply(Change::ShowSplashOnLaunch(!enabled)));
+            settle(&mut app, &ctx);
+            assert_ne!(app.state.show_splash_on_launch, enabled);
+            assert!(app.splash.is_none());
+            assert!(!app.state.startup_updates);
+        }
+    }
+
+    #[test]
     fn settings_and_focus_actions_preserve_unsaved_website_edits() {
         std::fs::create_dir_all(".test-output").unwrap();
         let temp = tempfile::tempdir_in(".test-output").unwrap();
@@ -1362,7 +1418,7 @@ mod tests {
             .apply(Change::StartupUpdates(false), Utc::now().timestamp())
             .unwrap();
         let context = egui::Context::default();
-        let mut app = App::with_context(&context, store);
+        let mut app = App::with_context(&context, store, || {});
         settle(&mut app, &context);
         app.name = "Unsaved list name".into();
         app.patterns = "work.example.com".into();
@@ -1410,7 +1466,7 @@ mod tests {
             .apply(Change::StartupUpdates(false), Utc::now().timestamp())
             .unwrap();
         let ctx = egui::Context::default();
-        let mut app = App::with_context(&ctx, store.clone());
+        let mut app = App::with_context(&ctx, store.clone(), || {});
         settle(&mut app, &ctx);
         app.name = "Unsaved desktop draft".into();
         let old_revision = app.editor_revision;
@@ -1451,7 +1507,7 @@ mod tests {
             .apply(Change::StartupUpdates(false), Utc::now().timestamp())
             .unwrap();
         let context = egui::Context::default();
-        let mut app = App::with_context(&context, store);
+        let mut app = App::with_context(&context, store, || {});
         settle(&mut app, &context);
         for (saved, system) in [
             (Theme::Dark, egui::Theme::Light),

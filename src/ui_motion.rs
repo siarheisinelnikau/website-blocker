@@ -1,6 +1,87 @@
-//! Finite, event-triggered illustrations shared by Focus and browser connection.
+//! Finite visual transitions for launch, Focus and browser connection.
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use std::time::{Duration, Instant};
+
+pub const ACCENT: Color32 = Color32::from_rgb(54, 92, 206);
+const SPLASH_FADE: Duration = Duration::from_millis(220);
+const FRAME_INTERVAL: Duration = Duration::from_millis(33);
+
+pub struct Splash {
+    started: Option<(u64, Instant)>,
+    animate: bool,
+}
+
+impl Splash {
+    pub fn new(motion: &Motion) -> Self {
+        Self {
+            started: None,
+            animate: motion.enabled,
+        }
+    }
+
+    pub fn paint(&mut self, ctx: &egui::Context) -> bool {
+        // The main UI is already interactive. Dismiss the overlay on the first input.
+        if ctx.input(|input| {
+            input.pointer.any_pressed()
+                || input
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+        }) {
+            return false;
+        }
+        let frame = ctx.cumulative_frame_nr();
+        let (first_frame, started) = *self.started.get_or_insert_with(|| (frame, Instant::now()));
+        let elapsed = started.elapsed();
+        let opacity = match (frame == first_frame, self.animate) {
+            (true, _) => 1.0,
+            (false, true) if elapsed < SPLASH_FADE => {
+                1.0 - elapsed.as_secs_f32() / SPLASH_FADE.as_secs_f32()
+            }
+            _ => return false,
+        };
+        if self.animate {
+            ctx.request_repaint_after(FRAME_INTERVAL);
+        } else {
+            ctx.request_repaint();
+        }
+
+        let style = ctx.style();
+        let visuals = &style.visuals;
+        let rect = ctx.content_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("launch_splash"),
+        ));
+        let color = |ink: Color32| ink.gamma_multiply(opacity);
+        painter.rect_filled(rect, 0.0, color(visuals.panel_fill));
+        let mark = rect.center() - Vec2::new(0.0, 20.0);
+        let white = Color32::from_rgb(244, 245, 247);
+        painter.rect_filled(
+            Rect::from_center_size(mark, Vec2::splat(72.0)),
+            15.0,
+            color(ACCENT),
+        );
+        // Match the concentric rings of the application icon at this display size.
+        for (radius, fill) in [
+            (27.5, white),
+            (22.5, ACCENT),
+            (16.0, white),
+            (12.0, ACCENT),
+            (5.0, white),
+        ] {
+            painter.circle_filled(mark, radius, color(fill));
+        }
+        painter.text(
+            mark + Vec2::new(0.0, 55.0),
+            Align2::CENTER_CENTER,
+            "WebsiteBlocker",
+            FontId::proportional(27.0),
+            color(visuals.text_color()),
+        );
+        true
+    }
+}
 
 pub struct Motion {
     key: String,
@@ -31,7 +112,7 @@ impl Motion {
         }
         let t = (self.started.elapsed().as_secs_f32() / 0.85).min(1.0);
         if t < 1.0 {
-            ui.ctx().request_repaint_after(Duration::from_millis(33));
+            ui.ctx().request_repaint_after(FRAME_INTERVAL);
         }
         t
     }
@@ -73,7 +154,7 @@ pub fn scene(
     let ink = if dark {
         Color32::from_rgb(173, 194, 255)
     } else {
-        Color32::from_rgb(54, 92, 206)
+        ACCENT
     };
     let surface = if dark {
         Color32::from_rgb(30, 39, 59)
@@ -254,4 +335,28 @@ pub fn scene(
         .clicked();
     ui.add_space(10.0);
     replay
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reduced_motion_splash_survives_all_passes_of_its_only_frame() {
+        let ctx = egui::Context::default();
+        let mut splash = Splash {
+            started: None,
+            animate: false,
+        };
+        let mut passes = 0;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            passes += 1;
+            assert!(splash.paint(ctx));
+            if ctx.current_pass_index() == 0 {
+                ctx.request_discard("exercise another layout pass");
+            }
+        });
+        assert_eq!(passes, 2);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| assert!(!splash.paint(ctx)));
+    }
 }

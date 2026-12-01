@@ -19,6 +19,7 @@ use winit::{
 #[derive(Debug)]
 pub enum Wake {
     Repaint { at: Instant, pass: u64 },
+    Worker,
 }
 
 #[derive(Default, Clone, Serialize)]
@@ -30,6 +31,7 @@ struct Counters {
     hidden_redraws_skipped: u64,
     unchanged_scenes_skipped: u64,
     diagnostic_input_ignored: u64,
+    splash_frames: u64,
     layout_max_ms: f64,
     raster_max_ms: f64,
     present_max_ms: f64,
@@ -65,10 +67,16 @@ struct View {
     bitmap: Vec<[u8; 4]>,
     size: [u32; 2],
     hidden: bool,
+    waiting_for_settings: bool,
     needs_present: bool,
     last_shapes: Vec<egui::epaint::ClippedShape>,
     last_pixels_per_point: f32,
     rendered_size: [u32; 2],
+}
+
+struct Capture {
+    path: PathBuf,
+    splash: bool,
 }
 
 struct Host {
@@ -79,7 +87,7 @@ struct Host {
     repaint: Option<Instant>,
     start: Instant,
     error: Option<String>,
-    capture: Option<PathBuf>,
+    capture: Option<Capture>,
     capture_frames: u8,
     diagnostic: Option<PathBuf>,
     phase: usize,
@@ -102,15 +110,15 @@ pub fn run(store: Store) -> Result<(), String> {
             let (screen, path) = value
                 .split_once('|')
                 .ok_or("Capture expects screen|absolute.png.")?;
-            if !["focus", "rules", "settings", "browser"].contains(&screen)
+            if !["focus", "rules", "settings", "browser", "splash"].contains(&screen)
                 || !PathBuf::from(path).is_absolute()
                 || !path.ends_with(".png")
             {
                 return Err(
-                    "Choose focus, rules or settings and an absolute PNG output path.".to_string(),
+                    "Choose focus, rules, settings, browser or splash and an absolute PNG output path.".to_string(),
                 );
             }
-            Ok(PathBuf::from(path))
+            Ok(Capture { path: PathBuf::from(path), splash: screen == "splash" })
         })
         .transpose()?;
     let diagnostic = std::env::var_os("WEBSITEBLOCKER_DIAGNOSTICS").map(PathBuf::from);
@@ -126,6 +134,7 @@ pub fn run(store: Store) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let ctx = egui::Context::default();
     let proxy = event_loop.create_proxy();
+    let worker_proxy = proxy.clone();
     ctx.set_request_repaint_callback(move |info| {
         if let Some(at) = Instant::now().checked_add(info.delay) {
             let _ = proxy.send_event(Wake::Repaint {
@@ -134,7 +143,9 @@ pub fn run(store: Store) -> Result<(), String> {
             });
         }
     });
-    let app = App::with_context(&ctx, store);
+    let app = App::with_context(&ctx, store, move || {
+        let _ = worker_proxy.send_event(Wake::Worker);
+    });
     let mut host = Host {
         app,
         ctx,
@@ -177,7 +188,11 @@ impl Host {
     }
     fn visible(&self) -> bool {
         self.view.as_ref().is_some_and(|v| {
-            !v.hidden && v.size[0] > 0 && v.size[1] > 0 && !v.window.is_minimized().unwrap_or(false)
+            !v.waiting_for_settings
+                && !v.hidden
+                && v.size[0] > 0
+                && v.size[1] > 0
+                && !v.window.is_minimized().unwrap_or(false)
         })
     }
     fn invalidate(&mut self) {
@@ -226,7 +241,10 @@ impl Host {
             .viewports
             .insert(egui::ViewportId::ROOT, view.viewport.clone());
         let started = Instant::now();
-        let output = self.ctx.run(input, |ctx| self.app.render(ctx));
+        let mut splash_visible = false;
+        let output = self
+            .ctx
+            .run(input, |ctx| splash_visible = self.app.render(ctx));
         if self.report.counters.layouts < 2 {
             trace(&self.diagnostic, "draw: layout complete");
         }
@@ -293,6 +311,7 @@ impl Host {
                 .raster_max_ms
                 .max(raster_start.elapsed().as_secs_f64() * 1000.0);
             self.present()?;
+            self.report.counters.splash_frames += u64::from(splash_visible);
         } else if view.needs_present {
             self.report.counters.cached_blits += 1;
             self.present()?;
@@ -324,11 +343,16 @@ impl Host {
         if self.report.counters.presents < 3 {
             trace(&self.diagnostic, "draw: present complete");
         }
-        if let Some(path) = &self.capture
-            && self.app.capture_ready()
+        if let Some(capture) = &self.capture
+            && (capture.splash || self.app.capture_ready())
         {
+            if capture.splash && !splash_visible {
+                return Err(
+                    "The launch splash is disabled or settings could not be loaded.".into(),
+                );
+            }
             self.capture_frames += 1;
-            if self.capture_frames >= 3 {
+            if capture.splash || self.capture_frames >= 3 {
                 let view = self.view.as_ref().unwrap();
                 let rgba: Vec<_> = view
                     .bitmap
@@ -341,7 +365,7 @@ impl Host {
                 pixels
                     .write_to(&mut encoded, image::ImageFormat::Png)
                     .map_err(|e| e.to_string())?;
-                atomic_write(path, encoded.get_ref())?;
+                atomic_write(&capture.path, encoded.get_ref())?;
                 event_loop.exit();
             } else {
                 self.repaint = Some(Instant::now());
@@ -405,6 +429,8 @@ impl ApplicationHandler<Wake> for Host {
         if self.view.is_some() {
             return;
         }
+        self.app.receive(&self.ctx);
+        let waiting_for_settings = self.app.startup_pending();
         trace(&self.diagnostic, "resumed: create window");
         let result = (|| -> Result<View, String> {
             let mut attributes = Window::default_attributes()
@@ -414,6 +440,7 @@ impl ApplicationHandler<Wake> for Host {
                     "WebsiteBlocker"
                 })
                 .with_active(!self.app.diagnostic)
+                .with_visible(!waiting_for_settings)
                 .with_inner_size(winit::dpi::LogicalSize::new(740.0, 520.0))
                 .with_min_inner_size(winit::dpi::LogicalSize::new(680.0, 460.0));
             #[cfg(windows)]
@@ -465,6 +492,7 @@ impl ApplicationHandler<Wake> for Host {
                 bitmap: vec![],
                 size: [size.width, size.height],
                 hidden: false,
+                waiting_for_settings,
                 needs_present: true,
                 last_shapes: vec![],
                 last_pixels_per_point: 0.0,
@@ -485,7 +513,18 @@ impl ApplicationHandler<Wake> for Host {
             event_loop.exit();
             return;
         }
-        let Wake::Repaint { at, pass } = event;
+        if !self.app.startup_pending()
+            && let Some(view) = &mut self.view
+            && std::mem::take(&mut view.waiting_for_settings)
+        {
+            view.hidden = false;
+            view.window.set_visible(true);
+            self.invalidate();
+        }
+        let Wake::Repaint { at, pass } = event else {
+            self.invalidate();
+            return;
+        };
         if self.report.counters.layouts < 8 {
             trace(
                 &self.diagnostic,

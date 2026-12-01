@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod desktop;
+mod instance;
 mod ui;
 mod ui_motion;
 
@@ -38,12 +39,16 @@ fn run() -> Result<(), String> {
     {
         return native::serve(std::io::stdin().lock(), std::io::stdout().lock(), &store);
     }
-    if let Some(directory) = cleanup {
-        updater::cleanup(directory)?;
-    } else if !args.is_empty() {
+    if cleanup.is_none() && !args.is_empty() {
         return Err(
             "Unknown arguments. Native messaging accepts a browser extension origin only.".into(),
         );
+    }
+    let Some(_instance) = instance::acquire(&store.dir)? else {
+        return Ok(());
+    };
+    if let Some(directory) = cleanup {
+        updater::cleanup(directory)?;
     }
     desktop::run(store)
 }

@@ -105,9 +105,14 @@ fn legacy_settings_migrate_and_appearance_survives_rules_and_policy_sync() {
     let mut legacy = serde_json::to_value(State::default()).unwrap();
     legacy.as_object_mut().unwrap().remove("language");
     legacy.as_object_mut().unwrap().remove("theme");
+    legacy
+        .as_object_mut()
+        .unwrap()
+        .remove("show_splash_on_launch");
     let migrated: State = serde_json::from_value(legacy).unwrap();
     assert_eq!(migrated.language, Language::En);
     assert_eq!(migrated.theme, Theme::Light);
+    assert!(migrated.show_splash_on_launch);
 
     std::fs::create_dir_all(".test-output").unwrap();
     let temp = tempfile::tempdir_in(".test-output").unwrap();
@@ -151,6 +156,25 @@ fn legacy_settings_migrate_and_appearance_survives_rules_and_policy_sync() {
     assert_eq!(policy.language, Language::De);
     assert_eq!(policy.theme, Theme::Light);
     assert_eq!(policy.groups[0].name, "Distractions");
+    let saved = store
+        .apply(Change::ShowSplashOnLaunch(false), 1003)
+        .unwrap();
+    assert_eq!(saved.revision, loaded.revision);
+    let mut incoming = serde_json::to_value(&saved).unwrap();
+    incoming
+        .as_object_mut()
+        .unwrap()
+        .remove("show_splash_on_launch");
+    let (synced, conflict) = store
+        .synchronize(
+            Some(saved.revision),
+            Some(serde_json::from_value(incoming).unwrap()),
+            1004,
+        )
+        .unwrap();
+    assert!(!conflict);
+    assert!(!synced.show_splash_on_launch);
+    assert!(!store.load().unwrap().show_splash_on_launch);
 }
 
 #[test]
