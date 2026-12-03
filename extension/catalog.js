@@ -2183,5 +2183,29 @@ export const catalogs = {
     "Wendet lokale WebsiteBlocker-Fokusregeln und Zeitpläne auf Webseitenaufrufe an.",
     "Aplica las reglas y horarios locales de WebsiteBlocker a la navegación web.",
     "Applica le regole e gli orari locali di WebsiteBlocker alla navigazione web."
+  ],
+  "Website blocked": [
+    "Website blocked",
+    "Сайт заблокирован",
+    "Site bloqué",
+    "Website blockiert",
+    "Sitio bloqueado",
+    "Sito bloccato"
+  ],
+  "Focus studio": [
+    "Focus studio",
+    "Управление фокусом",
+    "Gestion de la concentration",
+    "Fokus-Studio",
+    "Panel de concentración",
+    "Pannello di concentrazione"
+  ],
+  "Configured websites": [
+    "Configured websites",
+    "Настроенные сайты",
+    "Sites configurés",
+    "Konfigurierte Websites",
+    "Sitios configurados",
+    "Siti configurati"
   ]
 };

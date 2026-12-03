@@ -2,11 +2,11 @@
 
 A local, voluntary focus tool for Chrome and Edge. **The extension works on its own. The Windows EXE is optional.** Manage website lists, allowlists, recurring schedules, focus timers and deliberate breaks directly in your browser. Connect the desktop app if you want the same settings on both sides.
 
-**Version 0.7.3 · Windows x64 desktop preview · Chromium Manifest V3 extension.** Independent implementation with no affiliation to Cold Turkey and no copied code or assets.
+**Version 0.7.4 · Windows x64 desktop preview · Chromium Manifest V3 extension.** Independent implementation with no affiliation to Cold Turkey and no copied code or assets.
 
 ## Start without an EXE
 
-1. Extract `WebsiteBlocker-Companion-v0.7.3.zip` into a permanent folder.
+1. Extract `WebsiteBlocker-Companion-v0.7.4.zip` into a permanent folder.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, choose **Load unpacked**, and select the extracted **extension** folder.
 3. Open WebsiteBlocker from the browser toolbar and choose **Open focus studio**. The studio also opens after first installation.
 4. In **Websites**, edit a list and choose **Save website rules**. Start a timer in **Focus**, or add a recurring schedule to your list.
@@ -19,7 +19,7 @@ No Windows app, native registration, local server, account or network request is
 - Focus timers from 1 to 240 minutes. Flexible sessions allow deliberate stopping. Locked sessions protect rules, early stopping and breaks until their original timer ends.
 - Recurring weekday schedules in named IANA timezones, including overnight ranges and daylight-saving transitions. Rules remain available without a desktop sync; the browser refreshes its own policy rather than expiring it after eight days.
 - Five-minute breaks, at most once per 30 minutes, requiring `TAKE A BREAK`. Ending a flexible session requires `END FOCUS`; scheduled blocks continue independently.
-- An offline block page where incoming website tabs hit a moving barrier, then give way to a protected workspace. It includes a breathing exercise, pointer parallax and a replay action. Motion is finite, stops when the tab is hidden and respects reduced-motion preferences.
+- A static offline block notice shows the configured website, active list and local attempt counts. The browser’s Focus studio keeps sessions, website lists, activity and settings in separate tabs.
 - Real blocked-visit counters, today's count, top configured domains and 30 recent attempts. Reloading the block page does not count again. These measure blocked visits; the app does not invent hours saved or productivity scores.
 - Desktop arrival/section transitions, spring motion, website interception and two-way packet animation on the Chrome/Edge connection page. The CPU/GDI renderer stops producing frames after transitions settle. Windows' client-area animation preference is respected.
 - Six interface languages: English, Русский, Français, Deutsch, Español and Italiano. Dark is the default. Choose Light or Dark in Appearance, and your selection is saved and synchronized. Personal list names and website addresses remain unchanged.
@@ -36,7 +36,7 @@ news.example.net/feed
 
 ## Optional desktop synchronization
 
-Keep `WebsiteBlocker-v0.7.3.exe` in a permanent folder. In the app, choose **Settings → Connect browser → Connect Chrome/Edge**. This prepares the embedded extension and per-user native registration. If the extension is already installed, keep that copy and choose **Sync with desktop** in its Settings. Otherwise follow the wizard's **Load unpacked** instructions. Browser consent remains explicit.
+Keep `WebsiteBlocker-v0.7.4.exe` in a permanent folder. In the app, choose **Settings → Connect browser → Connect Chrome/Edge**. This prepares the embedded extension and per-user native registration. If the extension is already installed, keep that copy and choose **Sync with desktop** in its Settings. Otherwise follow the wizard's **Load unpacked** instructions. Browser consent remains explicit.
 
 Lists, allowlists, schedules, focus sessions, breaks, language and theme synchronize in both directions. Sync normally runs every 30 seconds while the browser is awake; the desktop refreshes visible state periodically. Closing the app or removing the EXE does not stop browser enforcement, timers or local editing. Edits wait locally until the desktop becomes available again.
 
@@ -68,8 +68,8 @@ python scripts/Inspect-Package.py
 Cargo uses a repository-local target directory, at most two jobs and the static MSVC CRT. Builds/checks do not launch the UI or install extensions. Expected artifacts:
 
 ```text
-dist/WebsiteBlocker-v0.7.3.exe
-dist/WebsiteBlocker-Companion-v0.7.3.zip
+dist/WebsiteBlocker-v0.7.4.exe
+dist/WebsiteBlocker-Companion-v0.7.4.zip
 dist/checksums.txt
 ```
 
@@ -88,19 +88,19 @@ Browser checks use headless disposable profiles and artificial domains. They tem
 
 ### Chromium companion
 
-Real Chrome rendering with local example-domain fixtures:
+Browser captures with local example-domain fixtures.
 
-![Standalone focus studio with an active session, configured websites and real blocked-visit counters](docs/images/extension-studio.png)
+![Focus studio with session controls, configured websites and activity totals](docs/images/extension-studio.png)
 
 ![Standalone extension settings with language, appearance and optional desktop synchronization](docs/images/extension-settings.png)
 
 ![Browser website list editor with recurring schedules and global exceptions](docs/images/extension-websites.png)
 
-![Block page with the focus shield, configured websites and blocked-visit counters](docs/images/blocked.png)
+![Static block notice identifying the configured website, reason and activity totals](docs/images/blocked.png)
 
-![Light block page with the same protection scene and local blocked-visit counters](docs/images/blocked-light.png)
+![Static block notice in the light theme](docs/images/blocked-light.png)
 
-### Windows desktop v0.7.3
+### Windows desktop (v0.7.3 captures)
 
 Client-area captures use the same CPU/GDI renderer as the Windows app.
 

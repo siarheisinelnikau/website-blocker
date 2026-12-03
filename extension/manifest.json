@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "minimum_chrome_version": "120",
   "options_page": "dashboard.html",
   "description": "__MSG_extensionDescription__",
@@ -41,9 +41,7 @@
         "blocked.css",
         "style.css",
         "i18n.js",
-        "catalog.js",
-        "motion.js",
-        "motion.css"
+        "catalog.js"
       ],
       "matches": [
         "http://*/*",

@@ -4,45 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title data-i18n="A little space to focus — WebsiteBlocker">A little space to focus — WebsiteBlocker</title>
+  <title data-i18n="Website blocked">Website blocked</title>
   <link rel="icon" href="icon32.png">
   <link rel="stylesheet" href="blocked.css">
-  <link rel="stylesheet" href="motion.css">
-  <link rel="stylesheet" href="blocked-scene.css">
 </head>
 <body>
   <div class="page-shell">
-    <header class="masthead">
-      <a class="brand" href="dashboard.html" aria-label="WebsiteBlocker connection" data-i18n-label="WebsiteBlocker connection"><img src="icon32.png" width="28" height="28" alt="">WebsiteBlocker<span class="brand-dot">.</span></a>
-      <span class="focus-state"><span aria-hidden="true"></span><span data-i18n="Your focus, protected">Your focus, protected</span></span>
+    <header>
+      <a class="brand" href="dashboard.html"><img src="icon32.png" width="24" height="24" alt="">WebsiteBlocker</a>
     </header>
     <main>
-      <section class="hero" aria-labelledby="title">
-        <div class="hero-copy">
-          <p class="eyebrow"><span data-i18n="DISTRACTION STOPPED. FOCUS SAVED.">DISTRACTION STOPPED. FOCUS SAVED.</span></p>
-          <h1 id="title"><span data-i18n="A little space.">A little space.</span><br><em data-i18n="For bigger things.">For bigger things.</em></h1>
-          <p class="intro"><span data-i18n="You chose to block this website.">You chose to block this website.</span><br><span data-i18n="Let’s make room for what you came here to do.">Let’s make room for what you came here to do.</span></p>
-          <div class="actions">
-            <button class="button-primary" id="back"><span data-i18n="Back to what matters">Back to what matters</span> <span aria-hidden="true">↗</span></button>
-            <button class="button-quiet" id="breathe" aria-pressed="false"><span data-i18n="Take a breath">Take a breath</span> <span aria-hidden="true">＋</span></button>
-          </div>
-          <p class="breath-status" id="breath-status" role="status" data-i18n="No rush. Just one intentional next step.">No rush. Just one intentional next step.</p>
-          <button class="button-quiet replay" id="replay" data-i18n="Replay the moment">Replay the moment</button>
+      <section class="block-notice" aria-labelledby="title">
+        <span class="stop-mark" aria-hidden="true"></span>
+        <h1 id="title" data-i18n="Website blocked">Website blocked</h1>
+        <p id="blocked-site" class="blocked-site" hidden></p>
+        <p id="rules" class="rule-copy" data-i18n="This website is blocked by your active focus rules.">This website is blocked by your active focus rules.</p>
+        <div class="actions">
+          <button class="primary" id="back" data-i18n="Back to what matters">Back to what matters</button>
+          <button class="quiet" id="breathe" aria-pressed="false" data-i18n="Take a breath">Take a breath</button>
         </div>
-        <div class="hero-art" id="art" aria-hidden="true">
-          <div id="focus-scene"></div>
-        </div>
+        <p id="breath-status" class="breath-status" role="status" hidden></p>
       </section>
-      <section class="focus-receipt" aria-label="Focus statistics"><div><strong id="wins">0</strong><span data-i18n="distractions stopped">distractions stopped</span></div><div><strong id="today-wins">0</strong><span data-i18n="focus wins today">focus wins today</span></div><div class="receipt-sites"><span data-i18n="YOUR BOUNDARIES">YOUR BOUNDARIES</span><p id="protected-sites"></p></div><a href="dashboard.html#activity" data-i18n="View your activity">View your activity</a></section>
-      <section class="boundary" aria-label="Blocking information" data-i18n-label="Blocking information">
-        <div class="boundary-icon" aria-hidden="true">◎</div>
-        <div><p class="boundary-label" data-i18n="A boundary you set. A little room to grow.">A boundary you set. A little room to grow.</p><p class="rule-copy" id="rules" data-i18n="This website is blocked by your active focus rules.">This website is blocked by your active focus rules.</p></div>
-        <span class="boundary-tag" data-i18n="ON YOUR TERMS">ON YOUR TERMS</span>
+      <section class="receipt" aria-label="Activity" data-i18n-label="Activity">
+        <div><strong id="wins">0</strong><span data-i18n="distractions stopped">distractions stopped</span></div>
+        <div><strong id="today-wins">0</strong><span data-i18n="focus wins today">focus wins today</span></div>
+        <a href="dashboard.html#activity" data-i18n="View your activity">View your activity</a>
       </section>
     </main>
     <footer>
-      <p><a href="dashboard.html" data-i18n="Manage focus in your browser">Manage focus in your browser</a></p>
-      <details><summary data-i18n="Why am I seeing this?">Why am I seeing this?</summary><p data-i18n="Your list or schedule is active. Only configured domains and blocked-visit counts are saved locally. Full URLs and page contents are never stored. A locked session ends with its timer.">Your list or schedule is active. Only configured domains and blocked-visit counts are saved locally. Full URLs and page contents are never stored. A locked session ends with its timer.</p></details>
+      <a href="dashboard.html" data-i18n="Manage focus in your browser">Manage focus in your browser</a>
+      <details>
+        <summary data-i18n="Why am I seeing this?">Why am I seeing this?</summary>
+        <p data-i18n="Your list or schedule is active. Only configured domains and blocked-visit counts are saved locally. Full URLs and page contents are never stored. A locked session ends with its timer.">Your list or schedule is active. Only configured domains and blocked-visit counts are saved locally. Full URLs and page contents are never stored. A locked session ends with its timer.</p>
+      </details>
     </footer>
   </div>
   <script src="blocked.js" type="module"></script>

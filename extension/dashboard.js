@@ -1,11 +1,8 @@
 import { initializeI18n, t, statusMessage, currentLanguage } from "./i18n.js";
 import { parsePatterns, patternText, locked, nowSeconds, selectedTheme } from "./state.js";
-import { installScene, countTo } from "./motion.js";
 
 const $ = id => document.getElementById(id);
 let state, status = {}, meta = {}, stats = {}, draftRevision, dirtyEditor = false, timer;
-const scene = installScene($("scene"));
-$("replay").onclick = scene.play;
 async function request(body) {
   const result = await chrome.runtime.sendMessage(body);
   if (result?.error) throw new Error(result.error);
@@ -19,11 +16,12 @@ async function act(body) {
   } catch (e) { $("feedback").classList.add("error"); $("feedback").textContent = statusMessage(e.message); }
 }
 function selectTab(name) {
-  document.querySelectorAll(".tab-panel").forEach(panel => {
-    panel.hidden = panel.id !== name; panel.classList.remove("tab-enter");
-    if (!panel.hidden) { void panel.offsetWidth; panel.classList.add("tab-enter"); }
+  document.querySelectorAll(".tab-panel").forEach(panel => { panel.hidden = panel.id !== name; });
+  document.querySelectorAll(".tabs button").forEach(button => {
+    const active = button.dataset.tab === name;
+    button.classList.toggle("selected", active);
+    button.setAttribute("aria-pressed", String(active));
   });
-  document.querySelectorAll(".tabs button").forEach(button => button.classList.toggle("selected", button.dataset.tab === name));
 }
 document.querySelectorAll(".tabs button").forEach(button => { button.onclick = () => selectTab(button.dataset.tab); });
 
@@ -51,12 +49,11 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 async function render() {
   const data = await chrome.storage.local.get(["localState", "status", "syncMeta", "statistics"]);
   state = data.localState; status = data.status || {}; meta = data.syncMeta || {}; stats = data.statistics || {};
-  const sceneLabels = [...new Set(state?.groups.flatMap(g => g.patterns.map(p => p.domain)) || [])];
-  $("scene").querySelectorAll(".site-comet span").forEach((node, i) => { node.textContent = sceneLabels[i % Math.max(1, sceneLabels.length)] || "example.com"; });
   $("mode").textContent = t(status.mode === "desktop" && !status.nativeError ? "Desktop connected" : "Works in your browser");
   $("active").textContent = status.active?.length ? t("Active: {}", status.active.join(" · ")) : t("No rule sets currently active.");
-  countTo($("total"), stats.total || 0); countTo($("today"), stats.days?.[new Date().toLocaleDateString("en-CA")] || 0);
-  countTo($("sites"), state?.groups.reduce((n, g) => n + g.patterns.length, 0) || 0);
+  $("total").textContent = stats.total ?? 0;
+  $("today").textContent = stats.days?.[new Date().toLocaleDateString("en-CA")] ?? 0;
+  $("sites").textContent = state?.groups.reduce((n, g) => n + g.patterns.length, 0) ?? 0;
   $("site-preview").replaceChildren();
   for (const group of state?.groups || []) for (const p of group.patterns.slice(0, 5)) row($("site-preview"), patternText(p), group.name);
   $("top-sites").replaceChildren(); $("recent").replaceChildren();
@@ -130,14 +127,15 @@ $("save-rules").onclick = async () => {
     dirtyEditor = false; await render(); $("feedback").classList.remove("error"); $("feedback").textContent = t("Saved on this computer.");
   } catch (e) { $("feedback").classList.add("error"); $("feedback").textContent = statusMessage(e.message); }
 };
-$("start-form").onsubmit = event => { event.preventDefault(); scene.play(); void act({ command: "change", change: { type: "start", group_id: Number($("focus-group").value), minutes: Number($("minutes").value), locked: $("locked").checked } }); };
+$("start-form").onsubmit = event => { event.preventDefault(); void act({ command: "change", change: { type: "start", group_id: Number($("focus-group").value), minutes: Number($("minutes").value), locked: $("locked").checked } }); };
 for (const type of ["break", "stop", "resume"]) $(type).onclick = () => { void act({ command: "change", change: { type, phrase: $("phrase").value } }); $("phrase").value = ""; };
 for (const id of ["language", "theme"]) $(id).onchange = () => { void act({ command: "change", change: { type: "appearance", language: $("language").value, theme: $("theme").value } }); };
-$("sync").onclick = async () => { document.body.classList.add("syncing"); $("sync").disabled = true; try { await act({ command: "sync" }); } finally { document.body.classList.remove("syncing"); $("sync").disabled = false; } };
+$("sync").onclick = async () => { $("sync").disabled = true; try { await act({ command: "sync" }); } finally { $("sync").disabled = false; } };
 for (const source of ["browser", "desktop"]) $("keep-" + source).onclick = () => { void act({ command: "resolve", source }); };
 $("clear-stats").onclick = () => { void act({ command: "clear-statistics" }); };
 $("review-conflict").onclick = () => selectTab("settings");
 await initializeI18n(() => { void render(); });
 await chrome.runtime.sendMessage({ command: "status" }); await render();
 chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && (changes.status || changes.statistics)) void render(); });
-if (["focus", "websites", "activity", "settings"].includes(location.hash.slice(1))) selectTab(location.hash.slice(1));
+const section = location.hash.slice(1);
+selectTab(["focus", "websites", "activity", "settings"].includes(section) ? section : "focus");
