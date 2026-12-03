@@ -106,7 +106,7 @@ enum UpdateJob {
 enum Event {
     ExternalState(State),
     Activity(website_blocker::activity::Activity),
-    State(Result<State, String>, bool, Option<egui::ColorImage>),
+    State(Result<State, String>, bool, Option<splash::Artwork>),
     InstallResult(String),
     Update(Result<Option<Update>, String>),
     Progress(u64, Option<u64>),
@@ -421,6 +421,7 @@ impl App {
             activity: website_blocker::activity::Activity::default(),
             close_requested: false,
             diagnostic: capture.is_some()
+                || std::env::var_os("WEBSITEBLOCKER_RECORD_LAUNCH").is_some()
                 || std::env::var_os("WEBSITEBLOCKER_DIAGNOSTICS").is_some(),
         };
         app.submit(StateJob::Load);
@@ -1296,6 +1297,38 @@ impl App {
         }
     }
 
+    pub fn filter_splash_input(&mut self, input: &mut egui::RawInput) {
+        if self.splash.is_some()
+            && input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::PointerButton { pressed: true, .. }
+                        | egui::Event::Key { pressed: true, .. }
+                        | egui::Event::Touch {
+                            phase: egui::TouchPhase::Start,
+                            ..
+                        }
+                )
+            })
+        {
+            // Dismiss immediately and keep the same press away from the work surface.
+            self.splash = None;
+            input.events.clear();
+        }
+    }
+
+    pub fn splash_presented(&mut self, now: Instant) {
+        if let Some(splash) = &mut self.splash {
+            splash.presented(now);
+        }
+    }
+
+    pub fn next_splash_frame(&self, now: Instant) -> Option<Instant> {
+        self.splash
+            .as_ref()
+            .and_then(|splash| splash.next_frame(now))
+    }
+
     pub fn render(&mut self, ctx: &egui::Context) -> Option<Duration> {
         self.receive(ctx);
         let l = self.state.language;
@@ -1364,7 +1397,9 @@ impl App {
                         self.setup.edge.prepared,
                         self.setup_working
                     );
-                    let progress = self.motion.progress(ui, key, self.capturing);
+                    let progress =
+                        self.motion
+                            .progress(ui, key, self.capturing || self.splash.is_some());
                     if self.tab == Tab::Browser {
                         self.draw_scene(ui, progress, l);
                     }
@@ -1469,6 +1504,53 @@ mod tests {
         settle(&mut app, &context);
         assert_eq!(app.name, "Distractions");
         assert_ne!(app.patterns, "work.example.com");
+    }
+
+    #[test]
+    fn closing_splash_consumes_the_press_before_workspace_layout() {
+        let context = egui::Context::default();
+        std::fs::create_dir_all(".test-output").unwrap();
+        let data = tempfile::tempdir_in(".test-output").unwrap();
+        let store = Store {
+            dir: data.path().into(),
+        };
+        store
+            .apply(Change::StartupUpdates(false), Utc::now().timestamp())
+            .unwrap();
+        let mut app = App::with_context(&context, store, || {});
+        settle(&mut app, &context);
+
+        for event in [
+            egui::Event::PointerButton {
+                pos: egui::pos2(40.0, 40.0),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(0),
+                phase: egui::TouchPhase::Start,
+                pos: egui::pos2(40.0, 40.0),
+                force: None,
+            },
+        ] {
+            app.splash = Some(Splash::new(&context, true, None));
+            let mut input = egui::RawInput {
+                events: vec![event],
+                ..Default::default()
+            };
+            app.filter_splash_input(&mut input);
+            assert!(input.events.is_empty());
+            let _ = context.run(input, |ctx| assert!(app.render(ctx).is_none()));
+        }
     }
 
     #[test]

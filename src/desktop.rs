@@ -1,5 +1,5 @@
 //! Reactive CPU rasterization with retained bitmap presentation (Win32 GDI on Windows).
-use crate::{splash::Capture as SplashCapture, ui::App};
+use crate::{launch_record::LaunchRecord, splash::Capture as SplashCapture, ui::App};
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use serde::Serialize;
 use std::{
@@ -87,6 +87,8 @@ struct Host {
     view: Option<View>,
     dirty: bool,
     repaint: Option<Instant>,
+    splash_wake: Option<Instant>,
+    launch_record: Option<LaunchRecord>,
     start: Instant,
     error: Option<String>,
     capture: Option<Capture>,
@@ -125,13 +127,18 @@ pub fn run(store: Store) -> Result<(), String> {
         })
         .transpose()?;
     let diagnostic = std::env::var_os("WEBSITEBLOCKER_DIAGNOSTICS").map(PathBuf::from);
-    if (capture.is_some() || diagnostic.is_some())
+    let record_path = std::env::var_os("WEBSITEBLOCKER_RECORD_LAUNCH").map(PathBuf::from);
+    if capture.is_some() && record_path.is_some() {
+        return Err("Choose still capture or launch recording.".into());
+    }
+    if (capture.is_some() || diagnostic.is_some() || record_path.is_some())
         && std::env::var_os("WEBSITEBLOCKER_DATA_DIR").is_none()
     {
         return Err(
             "Diagnostic launches require an explicit isolated WEBSITEBLOCKER_DATA_DIR.".into(),
         );
     }
+    let launch_record = record_path.as_deref().map(LaunchRecord::open).transpose()?;
     let event_loop = EventLoop::<Wake>::with_user_event()
         .build()
         .map_err(|e| e.to_string())?;
@@ -155,6 +162,8 @@ pub fn run(store: Store) -> Result<(), String> {
         view: None,
         dirty: true,
         repaint: None,
+        splash_wake: None,
+        launch_record,
         start: Instant::now(),
         error: None,
         capture,
@@ -240,6 +249,7 @@ impl Host {
         let view = self.view.as_mut().ok_or("No window")?;
         egui_winit::update_viewport_info(&mut view.viewport, &self.ctx, &view.window, false);
         let mut input = view.input.take_egui_input(&view.window);
+        self.app.filter_splash_input(&mut input);
         input
             .viewports
             .insert(egui::ViewportId::ROOT, view.viewport.clone());
@@ -314,13 +324,31 @@ impl Host {
                 .raster_max_ms
                 .max(raster_start.elapsed().as_secs_f64() * 1000.0);
             self.present()?;
+            let now = Instant::now();
+            let elapsed = now - self.start;
+            let presented_at = elapsed.as_secs_f64() * 1000.0;
+            let is_splash = splash_elapsed.is_some();
             let counters = &mut self.report.counters;
-            let presented_at = self.start.elapsed().as_secs_f64() * 1000.0;
-            if splash_elapsed.is_some() {
+            if is_splash {
                 counters.splash_frames += 1;
                 counters.splash_first_ms.get_or_insert(presented_at);
-            } else if counters.splash_first_ms.is_some() {
-                counters.splash_cleared_ms.get_or_insert(presented_at);
+                self.app.splash_presented(now);
+            } else {
+                self.splash_wake = None;
+                if counters.splash_first_ms.is_some() {
+                    counters.splash_cleared_ms.get_or_insert(presented_at);
+                }
+            }
+            if let Some(record) = &mut self.launch_record {
+                let view = self.view.as_ref().ok_or("No window to record")?;
+                record.frame(elapsed, is_splash, view.size, &view.bitmap)?;
+                if !is_splash {
+                    if let Some(record) = self.launch_record.take() {
+                        record.finish()?;
+                    }
+                    event_loop.exit();
+                    return Ok(());
+                }
             }
         } else if view.needs_present {
             self.report.counters.cached_blits += 1;
@@ -350,6 +378,9 @@ impl Host {
             );
         }
 
+        if splash_elapsed.is_some() && self.splash_wake.is_none() {
+            self.splash_wake = self.app.next_splash_frame(Instant::now());
+        }
         if self.report.counters.presents < 3 {
             trace(&self.diagnostic, "draw: present complete");
         }
@@ -532,11 +563,15 @@ impl ApplicationHandler<Wake> for Host {
             view.window.set_visible(true);
             self.invalidate();
         }
+        let trace_idle = matches!(self.phase, 1 | 4);
         let Wake::Repaint { at, pass } = event else {
+            if trace_idle {
+                trace(&self.diagnostic, "idle invalidation: worker notification");
+            }
             self.invalidate();
             return;
         };
-        if self.report.counters.layouts < 8 {
+        if self.report.counters.layouts < 8 || trace_idle {
             trace(
                 &self.diagnostic,
                 &format!(
@@ -622,7 +657,7 @@ impl ApplicationHandler<Wake> for Host {
             _ => {}
         }
         if view.input.on_window_event(&view.window, &event).repaint {
-            if self.report.counters.layouts < 8 {
+            if self.report.counters.layouts < 8 || matches!(self.phase, 1 | 4) {
                 trace(&self.diagnostic, &format!("window invalidation: {event:?}"));
             }
             self.invalidate();
@@ -646,15 +681,27 @@ impl ApplicationHandler<Wake> for Host {
             );
             return;
         }
+        if self.launch_record.is_some() && self.start.elapsed() > Duration::from_secs(8) {
+            self.fail(event_loop, "Launch recording did not reach the workspace.");
+            return;
+        }
         let now = Instant::now();
         if self.visible() {
             self.app.maintenance_tick();
-            if self.repaint.is_some_and(|at| at <= now) {
+            let repaint = self.repaint.is_some_and(|at| at <= now);
+            let animate = self.splash_wake.is_some_and(|at| at <= now);
+            if repaint {
                 self.repaint = None;
+            }
+            if animate {
+                self.splash_wake = None;
+            }
+            if repaint || animate {
                 self.invalidate();
             }
         } else {
             self.repaint = None;
+            self.splash_wake = None;
         }
         let diagnostic = self
             .diagnostic
@@ -664,15 +711,26 @@ impl ApplicationHandler<Wake> for Host {
         let capture_limit = self
             .capture
             .as_ref()
-            .map(|_| self.start + Duration::from_secs(10));
+            .map(|_| self.start + Duration::from_secs(10))
+            .or_else(|| {
+                self.launch_record
+                    .as_ref()
+                    .map(|_| self.start + Duration::from_secs(8))
+            });
         let maintenance = self
             .visible()
             .then(|| self.app.maintenance_deadline())
             .flatten();
-        let next = [self.repaint, maintenance, diagnostic, capture_limit]
-            .into_iter()
-            .flatten()
-            .min();
+        let next = [
+            self.repaint,
+            self.splash_wake,
+            maintenance,
+            diagnostic,
+            capture_limit,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {

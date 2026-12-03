@@ -4,5 +4,5 @@
     "WebsiteBlocker-Companion-v{version}.zip"
   ],
   "checksumName": "checksums.txt",
-  "body": "WebsiteBlocker 0.7.1 gives the Windows launch splash a new illustrated focus sequence.\n\n- A cobalt lens opens over browser panes, moves through a focus sweep, and uncovers the live workspace. A click, tap, or key press skips the animation. Windows reduced-motion settings show a brief still instead.\n- The existing **Show splash screen on launch** setting stays under **Settings → Appearance**. Turning it off takes you directly to the main window.\n\nDownload WebsiteBlocker-v0.7.1.exe for Windows x64. The companion ZIP includes the unpacked Chromium extension. Builds remain unsigned."
+  "body": "WebsiteBlocker 0.7.2 gives the Windows launch a new Focus sequence.\n\n- Three illustrated browser tabs appear at launch. Two distractions are blocked and slide away, and the remaining work tab opens into the Focus workspace.\n- The animation starts when its first frame is presented. A click, tap or key press skips it immediately. With Windows reduce motion enabled, the app shows a brief still.\n- **Settings → Appearance → Show splash screen on launch** still takes you straight to the workspace when turned off.\n\nDownload **WebsiteBlocker-v0.7.2.exe** for Windows x64. The companion ZIP contains the unpacked Chromium extension. Builds remain unsigned."
 }

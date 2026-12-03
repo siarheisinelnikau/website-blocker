@@ -23,7 +23,11 @@ A winit event loop uses Wait/WaitUntil and no Poll. Input, changed worker data, 
 
 The Win32 winit 0.30 loop may wait immediately after AboutToWait, before observing an exit requested from that callback. The host expires that one final wait and releases the GDI surface/window during exiting. Diagnostic and capture modes have internal limits and independent external timeouts. They are not consumer settings.
 
-`WEBSITEBLOCKER_DATA_DIR` selects an explicit absolute isolated data directory for the desktop and native host. `WEBSITEBLOCKER_CAPTURE=focus|ABSOLUTE.png` (or rules/settings/browser) waits for the selected route to settle, atomically writes the CPU bitmap as PNG and exits. Select `splash`, `splash-reveal`, or `splash-handoff` to save a presented startup frame. `splash-reduced` captures the still from the reduced-motion path. The launch preference must be enabled for these capture routes. Unknown routes, invalid output paths and failures return nonzero. Capture and diagnostic modes require an explicit data directory and suppress startup update checks. `WEBSITEBLOCKER_DIAGNOSTICS` writes aggregate counters, phase CPU samples and targeted module observations during a bounded visible/minimized/restored/hidden test.
+`WEBSITEBLOCKER_DATA_DIR` selects an explicit absolute isolated data directory for the desktop and native host. `WEBSITEBLOCKER_CAPTURE=focus|ABSOLUTE.png` (or rules/settings/browser) waits for the selected route to settle, atomically writes the CPU bitmap as PNG and exits. Select `splash`, `splash-reveal`, or `splash-handoff` to save a presented startup frame. `splash-reduced` captures the still from the reduced-motion path. The launch preference must be enabled for these capture routes. Unknown routes, invalid output paths and failures return nonzero. Capture and diagnostic modes require an explicit data directory and suppress startup update checks. `WEBSITEBLOCKER_DIAGNOSTICS` writes aggregate counters, phase CPU samples and targeted module observations during a bounded visible/minimized/restored/hidden test. Set `WEBSITEBLOCKER_RECORD_LAUNCH` to an absolute, new `.frames`
+path to record the bitmap and timestamp after each successful presentation until the first Focus frame.
+The normal saved launch preference applies. Recording also requires isolated data and suppresses update checks.
+The trace starts with `WBLFRAME`. Each record contains little-endian elapsed microseconds (u64),
+width and height (u32 each), a one-byte splash flag and width × height BGRA pixels in row order.
 
 ## Rules and schedules
 
