@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { catalogs } from "../catalog.js";
-import { languages, translate, applyPreferences, t, statusMessage } from "../i18n.js";
+import { languages, translate, applyPreferences, t, statusMessage, initializeI18n } from "../i18n.js";
 
 test("every browser page and manifest has six complete catalogs with matching placeholders", () => {
   for (const [key, row] of Object.entries(catalogs)) {
@@ -42,6 +42,36 @@ test("policy preferences change the page and preserve supplied rule names and er
     applyPreferences({ language: "unsupported", theme: "unsupported" });
     assert.equal(element.textContent, "Settings");
     assert.equal(document.documentElement.lang, "en");
-    assert.equal(document.documentElement.dataset.theme, "light");
+    assert.equal(document.documentElement.dataset.theme, "dark");
   } finally { delete globalThis.document; }
+});
+
+test("a legacy state with no theme starts dark and preserves an explicitly synchronized light choice", async () => {
+  let store = { localState: { language: "en" }, policy: { language: "en", theme: "light" } };
+  let listener;
+  globalThis.document = {
+    documentElement: { dataset: { theme: "dark", themePending: "" } },
+    title: "",
+    querySelectorAll: () => [],
+  };
+  globalThis.chrome = {
+    storage: {
+      local: { get: async () => structuredClone(store) },
+      onChanged: { addListener: fn => { listener = fn; } },
+    },
+  };
+  try {
+    await initializeI18n();
+    assert.equal(document.documentElement.dataset.theme, "dark");
+    assert.equal(document.documentElement.dataset.themePending, undefined);
+    const localState = { language: "en", theme: "light" };
+    listener({ localState: { newValue: localState } }, "local");
+    assert.equal(document.documentElement.dataset.theme, "light");
+    store = { ...store, localState };
+    await initializeI18n();
+    assert.equal(document.documentElement.dataset.theme, "light");
+  } finally {
+    delete globalThis.document;
+    delete globalThis.chrome;
+  }
 });

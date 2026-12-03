@@ -1,4 +1,5 @@
 import { catalogs } from "./catalog.js";
+import { selectedTheme } from "./state.js";
 
 export const languages = ["en", "ru", "fr", "de", "es", "it"];
 let language = "en";
@@ -26,7 +27,7 @@ export function statusMessage(value) {
 export function applyPreferences(policy = {}) {
   language = languages.includes(policy.language) ? policy.language : "en";
   document.documentElement.lang = language;
-  document.documentElement.dataset.theme = policy.theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = selectedTheme(policy.theme);
   document.querySelectorAll("[data-i18n]").forEach(element => {
     element.textContent = t(element.dataset.i18n);
   });
@@ -36,15 +37,27 @@ export function applyPreferences(policy = {}) {
   if (document.title && document.querySelector("title[data-i18n]")) {
     document.title = t(document.querySelector("title[data-i18n]").dataset.i18n);
   }
+  delete document.documentElement.dataset.themePending;
 }
 
 export async function initializeI18n(onChange = () => {}) {
-  try { applyPreferences((await chrome.storage.local.get("policy")).policy); }
-  catch { applyPreferences(); }
+  let saved = {};
+  const apply = () => {
+    const { policy, localState } = saved;
+    // A cached policy from an older add-on may contain the old default. A current
+    // local state supplies the choice, including the absence of a saved choice.
+    applyPreferences(localState
+      ? { language: localState.language ?? policy?.language, theme: localState.theme }
+      : policy ?? {});
+  };
+  try { saved = await chrome.storage.local.get(["policy", "localState"]); }
+  catch { /* The default remains usable when storage is unavailable. */ }
+  apply();
   chrome.storage.onChanged?.addListener((changes, area) => {
-    if (area === "local" && changes.policy) {
-      applyPreferences(changes.policy.newValue);
-      onChange();
-    }
+    if (area !== "local" || !(changes.policy || changes.localState)) return;
+    if (changes.policy) saved.policy = changes.policy.newValue;
+    if (changes.localState) saved.localState = changes.localState.newValue;
+    apply();
+    onChange();
   });
 }

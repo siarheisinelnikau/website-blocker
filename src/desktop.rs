@@ -1,4 +1,6 @@
 //! Reactive CPU rasterization with retained bitmap presentation (Win32 GDI on Windows).
+#[cfg(windows)]
+use crate::window_placement::{Bounds, DEFAULT_CLIENT, MIN_CLIENT, Placement};
 use crate::{launch_record::LaunchRecord, splash::Capture as SplashCapture, ui::App};
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use serde::Serialize;
@@ -56,6 +58,10 @@ struct Report {
     executable: PathBuf,
     logical_cores: usize,
     loaded_graphics_modules: Vec<String>,
+    #[cfg(windows)]
+    restored_bounds: Option<Bounds>,
+    #[cfg(windows)]
+    saved_bounds: Option<Bounds>,
     samples: Vec<Sample>,
     counters: Counters,
 }
@@ -67,6 +73,7 @@ struct View {
     viewport: egui::ViewportInfo,
     renderer: EguiSoftwareRender,
     bitmap: Vec<[u8; 4]>,
+    clear_color: [u8; 4],
     size: [u32; 2],
     hidden: bool,
     waiting_for_settings: bool,
@@ -93,6 +100,10 @@ struct Host {
     error: Option<String>,
     capture: Option<Capture>,
     capture_frames: u8,
+    #[cfg(windows)]
+    placement: Option<Placement>,
+    #[cfg(windows)]
+    workspace_presented: bool,
     diagnostic: Option<PathBuf>,
     phase: usize,
     report: Report,
@@ -153,6 +164,9 @@ pub fn run(store: Store) -> Result<(), String> {
             });
         }
     });
+    #[cfg(windows)]
+    let placement = (record_path.is_some() || (capture.is_none() && diagnostic.is_none()))
+        .then(|| Placement::load(&store.dir));
     let app = App::with_context(&ctx, store, move || {
         let _ = worker_proxy.send_event(Wake::Worker);
     });
@@ -168,6 +182,10 @@ pub fn run(store: Store) -> Result<(), String> {
         error: None,
         capture,
         capture_frames: 0,
+        #[cfg(windows)]
+        placement,
+        #[cfg(windows)]
+        workspace_presented: false,
         diagnostic,
         phase: 0,
         report: Report {
@@ -176,6 +194,10 @@ pub fn run(store: Store) -> Result<(), String> {
             executable: std::env::current_exe().map_err(|e| e.to_string())?,
             logical_cores: std::thread::available_parallelism().map_or(1, |n| n.get()),
             loaded_graphics_modules: vec![],
+            #[cfg(windows)]
+            restored_bounds: None,
+            #[cfg(windows)]
+            saved_bounds: None,
             samples: vec![],
             counters: Counters::default(),
         },
@@ -299,8 +321,14 @@ impl Host {
             return Ok(());
         }
         let [width, height] = view.size;
-        view.bitmap
-            .resize(width as usize * height as usize, [250, 246, 245, 255]);
+        let [red, green, blue, alpha] = self.ctx.style().visuals.panel_fill.to_array();
+        let clear_color = [blue, green, red, alpha];
+        let pixel_count = width as usize * height as usize;
+        if view.bitmap.len() != pixel_count || view.clear_color != clear_color {
+            view.bitmap.resize(pixel_count, clear_color);
+            view.bitmap.fill(clear_color);
+            view.clear_color = clear_color;
+        }
         let changed = view.last_shapes != output.shapes
             || view.last_pixels_per_point != output.pixels_per_point
             || view.rendered_size != view.size
@@ -328,6 +356,15 @@ impl Host {
             let elapsed = now - self.start;
             let presented_at = elapsed.as_secs_f64() * 1000.0;
             let is_splash = splash_elapsed.is_some();
+            #[cfg(windows)]
+            if !is_splash {
+                self.workspace_presented = true;
+                if let Some(placement) = &mut self.placement
+                    && let Some(view) = &self.view
+                {
+                    placement.observe(&view.window);
+                }
+            }
             let counters = &mut self.report.counters;
             if is_splash {
                 counters.splash_frames += 1;
@@ -474,6 +511,10 @@ impl ApplicationHandler<Wake> for Host {
         self.app.receive(&self.ctx);
         let waiting_for_settings = self.app.startup_pending();
         trace(&self.diagnostic, "resumed: create window");
+        #[cfg(windows)]
+        let restoring = self.placement.is_some();
+        #[cfg(not(windows))]
+        let restoring = false;
         let result = (|| -> Result<View, String> {
             let mut attributes = Window::default_attributes()
                 .with_title(if self.app.diagnostic {
@@ -482,9 +523,19 @@ impl ApplicationHandler<Wake> for Host {
                     "WebsiteBlocker"
                 })
                 .with_active(!self.app.diagnostic)
-                .with_visible(!waiting_for_settings)
-                .with_inner_size(winit::dpi::LogicalSize::new(740.0, 520.0))
-                .with_min_inner_size(winit::dpi::LogicalSize::new(680.0, 460.0));
+                .with_visible(!waiting_for_settings && !restoring);
+            #[cfg(windows)]
+            {
+                attributes = attributes
+                    .with_inner_size(DEFAULT_CLIENT)
+                    .with_min_inner_size(MIN_CLIENT);
+            }
+            #[cfg(not(windows))]
+            {
+                attributes = attributes
+                    .with_inner_size(winit::dpi::LogicalSize::new(740.0, 520.0))
+                    .with_min_inner_size(winit::dpi::LogicalSize::new(680.0, 460.0));
+            }
             #[cfg(windows)]
             if self.app.diagnostic {
                 use winit::platform::windows::WindowAttributesExtWindows;
@@ -503,6 +554,13 @@ impl ApplicationHandler<Wake> for Host {
             if self.app.diagnostic {
                 use winit::platform::windows::WindowExtWindows;
                 window.set_enable(false);
+            }
+            #[cfg(windows)]
+            if let Some(placement) = &self.placement {
+                self.report.restored_bounds = placement.restored_bounds(&window);
+                if !waiting_for_settings {
+                    window.set_visible(true);
+                }
             }
             trace(&self.diagnostic, "window created: create GDI surface");
             let context = softbuffer::Context::new(event_loop.owned_display_handle())
@@ -532,6 +590,7 @@ impl ApplicationHandler<Wake> for Host {
                 viewport: egui::ViewportInfo::default(),
                 renderer: EguiSoftwareRender::new(ColorFieldOrder::Bgra),
                 bitmap: vec![],
+                clear_color: [0; 4],
                 size: [size.width, size.height],
                 hidden: false,
                 waiting_for_settings,
@@ -621,6 +680,13 @@ impl ApplicationHandler<Wake> for Host {
                 self.fail(event_loop, error);
             }
             return;
+        }
+        #[cfg(windows)]
+        if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_))
+            && self.workspace_presented
+            && let Some(placement) = &mut self.placement
+        {
+            placement.observe(&view.window);
         }
         match &event {
             WindowEvent::ScaleFactorChanged { .. } => {
@@ -736,6 +802,18 @@ impl ApplicationHandler<Wake> for Host {
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         trace(&self.diagnostic, "release window and GDI surface");
         self.ctx.set_request_repaint_callback(|_| {});
+        #[cfg(windows)]
+        if self.workspace_presented
+            && let Some(placement) = &mut self.placement
+        {
+            if let Some(view) = &self.view {
+                placement.observe(&view.window);
+            }
+            match placement.save() {
+                Ok(bounds) => self.report.saved_bounds = bounds,
+                Err(error) => trace(&self.diagnostic, &error),
+            }
+        }
         self.view = None;
         trace(&self.diagnostic, "window resources released");
     }

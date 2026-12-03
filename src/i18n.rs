@@ -101,8 +101,8 @@ fn match_template<'a>(template: &str, value: &'a str) -> Option<Vec<&'a str>> {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
-    #[default]
     Light,
+    #[default]
     Dark,
 }
 

@@ -62,6 +62,14 @@ pub const BUNDLE_FILES: &[(&str, &[u8])] = &[
     ("blocked.html", include_bytes!("../extension/blocked.html")),
     ("blocked.js", include_bytes!("../extension/blocked.js")),
     ("blocked.css", include_bytes!("../extension/blocked.css")),
+    (
+        "blocked-scene.css",
+        include_bytes!("../extension/blocked-scene.css"),
+    ),
+    (
+        "blocked-scene.js",
+        include_bytes!("../extension/blocked-scene.js"),
+    ),
     ("style.css", include_bytes!("../extension/style.css")),
     ("welcome.html", include_bytes!("../extension/welcome.html")),
     ("welcome.js", include_bytes!("../extension/welcome.js")),

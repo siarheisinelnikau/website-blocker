@@ -6,6 +6,8 @@ mod launch_record;
 mod splash;
 mod ui;
 mod ui_motion;
+#[cfg(windows)]
+mod window_placement;
 
 use website_blocker::{
     native,

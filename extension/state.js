@@ -1,6 +1,7 @@
 // Browser-owned settings use the desktop schema. No native host is needed to enforce them.
 import { validatePolicy, wallTime } from "./engine.js";
 
+export const selectedTheme = value => value === "light" ? "light" : "dark";
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 const bytes = value => new TextEncoder().encode(value).length;
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -23,7 +24,7 @@ export const patternRegex = p => `^https?://${p.subdomains ? "([a-z0-9_-]+\\.)*"
 export function defaultState() {
   return { schema: 1, revision: 0, groups: [{ id: 1, name: "Distractions", enabled: true,
     patterns: parsePatterns("youtube.com\nreddit.com"), schedules: [] }], allowlist: [], focus: null,
-    pause_until: 0, next_break: 0, startup_updates: true, language: "en", theme: "light" };
+    pause_until: 0, next_break: 0, startup_updates: true, language: "en", theme: selectedTheme() };
 }
 export function validateState(s) {
   if (!s || s.schema !== 1 || !Number.isSafeInteger(s.revision) || s.revision < 0 || !Array.isArray(s.groups) || s.groups.length > 20 ||
@@ -51,7 +52,7 @@ export function validateState(s) {
 export function policyFromState(s, now = nowSeconds()) {
   return validatePolicy({ protocol: 1, revision: s.revision, generated_at: now, expires_at: now + 8 * 86400,
     groups: s.groups.filter(g => g.enabled).map(g => ({ id: g.id, name: g.name, regexes: g.patterns.map(patternRegex), schedules: g.schedules })),
-    allow_regexes: s.allowlist.map(patternRegex), focus: s.focus, pause_until: s.pause_until, language: s.language || "en", theme: s.theme || "light" });
+    allow_regexes: s.allowlist.map(patternRegex), focus: s.focus, pause_until: s.pause_until, language: s.language || "en", theme: selectedTheme(s.theme) });
 }
 export const locked = (s, now = nowSeconds()) => !!(s.focus?.locked && s.focus.end > now);
 export function changeState(current, change, now = nowSeconds()) {

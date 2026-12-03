@@ -111,7 +111,7 @@ fn legacy_settings_migrate_and_appearance_survives_rules_and_policy_sync() {
         .remove("show_splash_on_launch");
     let migrated: State = serde_json::from_value(legacy).unwrap();
     assert_eq!(migrated.language, Language::En);
-    assert_eq!(migrated.theme, Theme::Light);
+    assert_eq!(migrated.theme, Theme::Dark);
     assert!(migrated.show_splash_on_launch);
 
     std::fs::create_dir_all(".test-output").unwrap();

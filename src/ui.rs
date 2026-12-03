@@ -233,7 +233,7 @@ impl App {
         store: Store,
         wake: impl Fn() + Clone + Send + 'static,
     ) -> Self {
-        apply_theme(ui_context, Theme::Light);
+        apply_theme(ui_context, Theme::default());
         ui_context.all_styles_mut(|style| {
             style
                 .text_styles
@@ -284,13 +284,12 @@ impl App {
                         if let Ok(state) = &result {
                             last_revision = Some(state.revision);
                         }
-                        let artwork = if std::mem::take(&mut first_load)
-                            && may_show_splash
-                            && result
+                        let artwork = if std::mem::take(&mut first_load) && may_show_splash {
+                            result
                                 .as_ref()
-                                .is_ok_and(|state| state.show_splash_on_launch)
-                        {
-                            splash::artwork()
+                                .ok()
+                                .filter(|state| state.show_splash_on_launch)
+                                .and_then(|state| splash::artwork(state.theme))
                         } else {
                             None
                         };
@@ -378,7 +377,7 @@ impl App {
             updates,
             events,
             state: State::default(),
-            applied_theme: Theme::Light,
+            applied_theme: Theme::default(),
             startup_pending: true,
             splash: None,
             capture_splash,
@@ -508,7 +507,7 @@ impl App {
                                     self.capture_splash.map_or(self.motion.enabled(), |phase| {
                                         phase != SplashCapture::Reduced
                                     });
-                                self.splash = Some(Splash::new(ctx, animate, artwork));
+                                self.splash = Some(Splash::new(ctx, animate, state.theme, artwork));
                             }
                             let clean = self.editor_clean();
                             let compatible_draft = self.editor_revision == self.state.revision;
@@ -1542,7 +1541,7 @@ mod tests {
                 force: None,
             },
         ] {
-            app.splash = Some(Splash::new(&context, true, None));
+            app.splash = Some(Splash::new(&context, true, Theme::Dark, None));
             let mut input = egui::RawInput {
                 events: vec![event],
                 ..Default::default()

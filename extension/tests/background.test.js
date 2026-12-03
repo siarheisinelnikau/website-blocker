@@ -47,7 +47,7 @@ test("bidirectional native sync uses revisions and keeps both sides on offline c
   await f.send({command:"change",change:{type:"appearance",language:"de",theme:"light"}});
   remoteCopy.revision++;remoteCopy.groups[0].name="Other desktop edit";f.remote=remoteCopy;
   await f.worker.sync();assert.equal(f.storage.localState.language,"de");assert.ok(f.storage.syncMeta.conflict);assert.equal(f.remote.language,"ru");
-  await f.send({command:"resolve",source:"browser"});assert.equal(f.remote.language,"de");assert.equal(f.storage.syncMeta.conflict,null);assert.equal(f.storage.syncBackup.desktop.groups[0].name,"Other desktop edit");
+  await f.send({command:"resolve",source:"browser"});assert.equal(f.remote.language,"de");assert.equal(f.remote.theme,"light");assert.equal(f.storage.policy.theme,"light");assert.equal(f.storage.syncMeta.conflict,null);assert.equal(f.storage.syncBackup.desktop.groups[0].name,"Other desktop edit");
   const latest=f.remote;latest.revision++;latest.theme="dark";f.remote=latest;
   await f.worker.sync();assert.equal(f.storage.localState.theme,"dark");
 });

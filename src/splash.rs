@@ -1,6 +1,7 @@
 //'! Browser tabs are blocked, leaving a focused workspace that opens into the application.
 use egui::{Align2, Color32, ColorImage, FontId, Painter, Pos2, Rect, Stroke, TextureHandle, Vec2};
 use std::time::{Duration, Instant};
+use website_blocker::i18n::Theme;
 
 const INK: Color32 = Color32::from_rgb(240, 244, 252);
 const MUTED: Color32 = Color32::from_rgb(185, 201, 231);
@@ -47,7 +48,7 @@ pub struct Artwork {
     pages: ColorImage,
 }
 
-pub fn artwork() -> Option<Artwork> {
+pub fn artwork(theme: Theme) -> Option<Artwork> {
     fn decode(bytes: &[u8]) -> Option<ColorImage> {
         let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
             .ok()?
@@ -56,7 +57,10 @@ pub fn artwork() -> Option<Artwork> {
         Some(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))
     }
     Some(Artwork {
-        stage: decode(include_bytes!("../assets/splash-stage.png"))?,
+        stage: decode(match theme {
+            Theme::Light => include_bytes!("../assets/splash-stage-light.png"),
+            Theme::Dark => include_bytes!("../assets/splash-stage.png"),
+        })?,
         pages: decode(include_bytes!("../assets/splash-art.png"))?,
     })
 }
@@ -64,12 +68,13 @@ pub fn artwork() -> Option<Artwork> {
 pub struct Splash {
     presented_at: Option<Instant>,
     animate: bool,
+    theme: Theme,
     stage: Option<TextureHandle>,
     pages: Option<TextureHandle>,
 }
 
 impl Splash {
-    pub fn new(ctx: &egui::Context, animate: bool, artwork: Option<Artwork>) -> Self {
+    pub fn new(ctx: &egui::Context, animate: bool, theme: Theme, artwork: Option<Artwork>) -> Self {
         let (stage, pages) = artwork.map_or((None, None), |art| {
             let options = egui::TextureOptions::LINEAR;
             (
@@ -80,6 +85,7 @@ impl Splash {
         Self {
             presented_at: None,
             animate,
+            theme,
             stage,
             pages,
         }
@@ -134,10 +140,18 @@ impl Splash {
         let open = phase(seconds, 1.28, 1.83);
         let reveal = phase(seconds, 1.50, DURATION.as_secs_f32());
         let background_opacity = 1.0 - reveal;
+        let (sky_fill, title, caption) = match self.theme {
+            Theme::Dark => (BACKDROP, INK, MUTED),
+            Theme::Light => (
+                Color32::from_rgb(226, 233, 248),
+                Color32::from_rgb(29, 46, 77),
+                Color32::from_rgb(64, 82, 116),
+            ),
+        };
         let floor = Rect::from_min_max(at(0.0, 0.545), rect.right_bottom());
         if let Some(stage) = &self.stage {
             let sky = Rect::from_min_max(rect.left_top(), Pos2::new(rect.right(), floor.top()));
-            painter.rect_filled(sky, 0.0, tint(BACKDROP, background_opacity));
+            painter.rect_filled(sky, 0.0, tint(sky_fill, background_opacity));
             painter.image(
                 stage.id(),
                 floor,
@@ -145,7 +159,7 @@ impl Splash {
                 tint(Color32::WHITE, background_opacity),
             );
         } else {
-            painter.rect_filled(rect, 0.0, tint(BACKDROP, background_opacity));
+            painter.rect_filled(rect, 0.0, tint(sky_fill, background_opacity));
         }
 
         let brand = (1.0 - phase(seconds, 1.20, 1.48)) * background_opacity;
@@ -155,14 +169,14 @@ impl Splash {
                 Align2::CENTER_CENTER,
                 "WebsiteBlocker",
                 FontId::proportional(27.0),
-                tint(INK, brand),
+                tint(title, brand),
             );
             painter.text(
                 at(0.5, 0.167),
                 Align2::CENTER_CENTER,
                 tagline,
                 FontId::proportional(15.0),
-                tint(MUTED, brand),
+                tint(caption, brand),
             );
         }
 
@@ -358,16 +372,18 @@ mod tests {
 
     #[test]
     fn packaged_artwork_decodes() {
-        let art = artwork().expect("embedded splash artwork decodes");
-        assert_eq!(art.stage.size, [740, 237]);
-        assert_eq!(art.pages.size, [930, 205]);
+        for theme in [Theme::Light, Theme::Dark] {
+            let art = artwork(theme).expect("embedded splash artwork decodes");
+            assert_eq!(art.stage.size, [740, 237]);
+            assert_eq!(art.pages.size, [930, 205]);
+        }
     }
 
     #[test]
     fn first_frame_waits_for_presentation() {
         let ctx = egui::Context::default();
         for animate in [false, true] {
-            let mut splash = Splash::new(&ctx, animate, None);
+            let mut splash = Splash::new(&ctx, animate, Theme::Dark, None);
             for _ in 0..2 {
                 let _ = ctx.run(egui::RawInput::default(), |ctx| {
                     assert_eq!(splash.paint(ctx, "Focus"), Some(Duration::ZERO));

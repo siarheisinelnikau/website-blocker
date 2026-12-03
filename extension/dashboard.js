@@ -1,5 +1,5 @@
 import { initializeI18n, t, statusMessage, currentLanguage } from "./i18n.js";
-import { parsePatterns, patternText, locked, nowSeconds } from "./state.js";
+import { parsePatterns, patternText, locked, nowSeconds, selectedTheme } from "./state.js";
 import { installScene, countTo } from "./motion.js";
 
 const $ = id => document.getElementById(id);
@@ -68,7 +68,7 @@ async function render() {
   $("focus-group").replaceChildren(...(state?.groups || []).filter(g => g.enabled).map(g => new Option(g.name, g.id)));
   if ([...$("focus-group").options].some(o => o.value === selectedGroup)) $("focus-group").value = selectedGroup;
   $("start-form").querySelector("button").disabled = !$("focus-group").options.length || !state;
-  $("language").value = state?.language || "en"; $("theme").value = state?.theme || "light";
+  $("language").value = state?.language || "en"; $("theme").value = selectedTheme(state?.theme);
   $("version").textContent = `WebsiteBlocker ${chrome.runtime.getManifest().version}`;
   $("sync-status").textContent = status.error ? statusMessage(status.error) : meta.conflict ? t("Two copies need your choice") : status.nativeError ? t("Browser rules are active. Desktop sync will resume when it is available.") : status.contactedAt ? t("Last desktop sync: {}. Rule revision: {}.", new Date(status.contactedAt * 1000).toLocaleString(currentLanguage()), status.revision) : t("No desktop needed. All your rules stay in this browser.");
   $("conflict").hidden = !meta.conflict;

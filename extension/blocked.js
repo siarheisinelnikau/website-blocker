@@ -1,9 +1,17 @@
 import { initializeI18n, t } from "./i18n.js";
-import { installScene, countTo } from "./motion.js";
+import { countTo } from "./motion.js";
+import { installBlockScene } from "./blocked-scene.js";
 
 const { localState } = await chrome.storage.local.get("localState");
-const labels = [...new Set(localState?.groups.flatMap(g => g.patterns.map(p => p.domain)) || [])];
-const scene = installScene(document.getElementById("focus-scene"), labels);
+const groups = localState?.groups ?? [];
+const labels = [...new Set(groups.flatMap(group => group.patterns.map(pattern => pattern.domain)))];
+const route = new URLSearchParams(location.search);
+const configuredSite = groups.find(group => group.id === Number(route.get("group")))
+  ?.patterns[route.get("site")]?.domain;
+const rules = document.getElementById("rules");
+await initializeI18n(() => { void renderRules(); void renderStatistics(); });
+const sceneLabels = configuredSite ? [configuredSite, ...labels.filter(domain => domain !== configuredSite)] : labels;
+const scene = installBlockScene(document.getElementById("focus-scene"), sceneLabels);
 document.getElementById("replay").onclick = scene.play;
 let visit = sessionStorage.getItem("blocked-visit");
 if (!visit || performance.getEntriesByType("navigation")[0]?.type !== "reload") visit = crypto.randomUUID();
@@ -17,7 +25,6 @@ async function renderStatistics() {
 }
 await renderStatistics();
 
-const rules = document.getElementById("rules");
 async function renderRules() {
 try {
   const status = await chrome.runtime.sendMessage({ command: "status" });
@@ -26,7 +33,6 @@ try {
   // The page stays useful if the extension worker is temporarily unavailable.
 }
 }
-await initializeI18n(() => { void renderRules(); void renderStatistics(); });
 await renderRules();
 
 document.getElementById("back").addEventListener("click", () => {
