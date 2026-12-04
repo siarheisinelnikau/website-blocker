@@ -1400,6 +1400,22 @@ export const catalogs = {
     "La configuración del navegador solo es compatible con Windows.",
     "La configurazione del browser è disponibile solo su Windows."
   ],
+  "Blocked during focus": [
+    "Blocked during focus",
+    "Блокируются во время фокуса",
+    "Bloqués pendant la concentration",
+    "Während des Fokus blockiert",
+    "Bloqueados durante el enfoque",
+    "Bloccati durante la concentrazione"
+  ],
+  "Add websites to this list in Websites.": [
+    "Add websites to this list in Websites.",
+    "Добавьте сайты в этот список на вкладке «Сайты».",
+    "Ajoutez des sites à cette liste dans « Sites web ».",
+    "Fügen Sie unter „Webseiten“ Seiten zu dieser Liste hinzu.",
+    "Añada sitios a esta lista en «Sitios web».",
+    "Aggiungi siti a questo elenco in «Siti web»."
+  ],
   "Works in your browser": [
     "Works in your browser",
     "Работает в браузере",
