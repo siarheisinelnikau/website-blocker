@@ -1824,13 +1824,13 @@ export const catalogs = {
     "Aún no conectado a la aplicación.",
     "Non ancora connesso all’app desktop."
   ],
-  "Protected by {}": [
-    "Protected by {}",
-    "Защищено списком {}",
-    "Protégé par {}",
-    "Geschützt durch {}",
-    "Protegido por {}",
-    "Protetto da {}"
+  "Blocked by your list: {}": [
+    "Blocked by your list: {}",
+    "Заблокировано вашим списком: {}",
+    "Bloqué par votre liste : {}",
+    "Von Ihrer Liste blockiert: {}",
+    "Bloqueado por su lista: {}",
+    "Bloccato dalla tua lista: {}"
   ],
   "A little space to focus — WebsiteBlocker": [
     "A little space to focus — WebsiteBlocker",
@@ -1848,13 +1848,13 @@ export const catalogs = {
     "Conexión de WebsiteBlocker",
     "Connessione WebsiteBlocker"
   ],
-  "Your focus, protected": [
-    "Your focus, protected",
-    "Ваш фокус под защитой",
-    "Votre concentration protégée",
-    "Ihr Fokus, geschützt",
-    "Su concentración protegida",
-    "La tua concentrazione protetta"
+  "Distractions you avoided": [
+    "Distractions you avoided",
+    "Отвлечения, которых вы избежали",
+    "Distractions évitées",
+    "Vermiedene Ablenkungen",
+    "Distracciones evitadas",
+    "Distrazioni evitate"
   ],
   "A MOMENT FOR YOU": [
     "A MOMENT FOR YOU",

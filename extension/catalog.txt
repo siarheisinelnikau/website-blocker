@@ -51,10 +51,10 @@ Active: {}|Активно: {}|Actif : {}|Aktiv: {}|Activas: {}|Attivi: {}
 No rule sets currently active.|Сейчас нет активных списков.|Aucune liste active actuellement.|Derzeit keine aktiven Listen.|No hay listas activas.|Nessun elenco attualmente attivo.
 Last desktop sync: {}. Rule revision: {}.|Последняя синхронизация: {}. Редакция правил: {}.|Dernière synchronisation : {}. Révision : {}.|Letzte Synchronisierung: {}. Regelversion: {}.|Última sincronización: {}. Revisión: {}.|Ultima sincronizzazione: {}. Revisione: {}.
 Not connected to the desktop app yet.|Приложение пока не подключено.|Pas encore connecté à l’application.|Noch nicht mit der Desktop-App verbunden.|Aún no conectado a la aplicación.|Non ancora connesso all’app desktop.
-Protected by {}|Защищено списком {}|Protégé par {}|Geschützt durch {}|Protegido por {}|Protetto da {}
+Blocked by your list: {}|Заблокировано вашим списком: {}|Bloqué par votre liste : {}|Von Ihrer Liste blockiert: {}|Bloqueado por su lista: {}|Bloccato dalla tua lista: {}
 A little space to focus — WebsiteBlocker|Немного пространства для фокуса — WebsiteBlocker|Un peu d’espace pour se concentrer — WebsiteBlocker|Etwas Raum für Fokus — WebsiteBlocker|Un espacio para concentrarse — WebsiteBlocker|Un po’ di spazio per concentrarti — WebsiteBlocker
 WebsiteBlocker connection|Подключение WebsiteBlocker|Connexion WebsiteBlocker|WebsiteBlocker-Verbindung|Conexión de WebsiteBlocker|Connessione WebsiteBlocker
-Your focus, protected|Ваш фокус под защитой|Votre concentration protégée|Ihr Fokus, geschützt|Su concentración protegida|La tua concentrazione protetta
+Distractions you avoided|Отвлечения, которых вы избежали|Distractions évitées|Vermiedene Ablenkungen|Distracciones evitadas|Distrazioni evitate
 A MOMENT FOR YOU|МИНУТКА ДЛЯ СЕБЯ|UN MOMENT POUR VOUS|EIN MOMENT FÜR SIE|UN MOMENTO PARA USTED|UN MOMENTO PER TE
 A little space.|Немного пространства.|Un peu d’espace.|Ein wenig Raum.|Un poco de espacio.|Un po’ di spazio.
 For bigger things.|Для важных дел.|Pour de grandes choses.|Für größere Dinge.|Para cosas importantes.|Per cose più grandi.

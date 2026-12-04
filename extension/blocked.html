@@ -15,15 +15,32 @@
     </header>
     <main>
       <section class="block-notice" aria-labelledby="title">
-        <span class="stop-mark" aria-hidden="true"></span>
-        <h1 id="title" data-i18n="Website blocked">Website blocked</h1>
-        <p id="blocked-site" class="blocked-site" hidden></p>
-        <p id="rules" class="rule-copy" data-i18n="This website is blocked by your active focus rules.">This website is blocked by your active focus rules.</p>
-        <div class="actions">
-          <button class="primary" id="back" data-i18n="Back to what matters">Back to what matters</button>
-          <button class="quiet" id="breathe" aria-pressed="false" data-i18n="Take a breath">Take a breath</button>
+        <div class="scene" aria-hidden="true">
+          <div class="scene-toolbar">
+            <span class="scene-dot"></span><span class="scene-dot"></span><span class="scene-dot"></span>
+            <span class="scene-address"><span class="scene-favicon"></span><span id="scene-domain" class="scene-domain"></span></span>
+          </div>
+          <div class="scene-page">
+            <div class="scene-feed">
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="scene-shutter"></div>
+            <div class="scene-sign"><span class="scene-pulse"></span><span class="scene-pulse"></span></div>
+            <div class="breath-orb"><span></span></div>
+          </div>
         </div>
-        <p id="breath-status" class="breath-status" role="status" hidden></p>
+        <div class="notice-copy">
+          <h1 id="title" data-i18n="Website blocked">Website blocked</h1>
+          <p id="blocked-site" class="blocked-site" hidden></p>
+          <p id="rules" class="rule-copy" data-i18n="This website is blocked by your active focus rules.">This website is blocked by your active focus rules.</p>
+          <div class="actions">
+            <button class="primary" id="back" data-i18n="Back to what matters">Back to what matters</button>
+            <button class="quiet" id="breathe" aria-pressed="false" data-i18n="Take a breath">Take a breath</button>
+          </div>
+          <p id="breath-status" class="breath-status" role="status" hidden></p>
+        </div>
       </section>
       <section class="receipt" aria-label="Activity" data-i18n-label="Activity">
         <div><strong id="wins">0</strong><span data-i18n="distractions stopped">distractions stopped</span></div>

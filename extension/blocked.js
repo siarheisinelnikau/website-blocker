@@ -1,6 +1,7 @@
 import { initializeI18n, t } from "./i18n.js";
 
 const $ = id => document.getElementById(id);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 $("back").addEventListener("click", () => {
   if (history.length > 1) history.back();
   else location.replace("about:blank");
@@ -14,35 +15,55 @@ const domain = site === null ? undefined : group?.patterns[site]?.domain;
 if (domain) {
   $("blocked-site").textContent = domain;
   $("blocked-site").hidden = false;
+  $("scene-domain").textContent = domain;
+}
+
+/** Counts a statistic up from zero, unless the browser asks for reduced motion. */
+function countUp(element, value) {
+  const target = Number(value) || 0;
+  if (calm.matches || target <= 0) {
+    element.textContent = target;
+    return;
+  }
+  const start = performance.now(), duration = Math.min(1100, 500 + target * 25);
+  const step = now => {
+    const progress = Math.min(1, (now - start) / duration);
+    element.textContent = Math.round(target * (1 - (1 - progress) ** 3));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 async function renderStatistics() {
   const { statistics = {} } = await chrome.storage.local.get("statistics");
-  $("wins").textContent = statistics.total ?? 0;
-  $("today-wins").textContent = statistics.days?.[new Date().toLocaleDateString("en-CA")] ?? 0;
+  countUp($("wins"), statistics.total ?? 0);
+  countUp($("today-wins"), statistics.days?.[new Date().toLocaleDateString("en-CA")] ?? 0);
 }
 
 async function renderRules() {
   try {
     const status = await chrome.runtime.sendMessage({ command: "status" });
-    if (status?.active?.length) $("rules").textContent = t("Protected by {}", status.active.join(" · "));
+    if (status?.active?.length) $("rules").textContent = t("Blocked by your list: {}", status.active.join(" · "));
   } catch {
     // The local explanation remains available while the extension worker is unavailable.
   }
 }
 
-const breathe = $("breathe"), breathStatus = $("breath-status");
+const breathe = $("breathe"), breathStatus = $("breath-status"), notice = document.querySelector(".block-notice");
 let timers = [];
 function stopBreathing(completed = false) {
   timers.forEach(clearTimeout);
   timers = [];
   breathe.setAttribute("aria-pressed", "false");
+  delete notice.dataset.breathing;
   breathStatus.hidden = !completed;
   breathStatus.textContent = completed ? t("A little clearer. Choose your next small step.") : "";
 }
 breathe.addEventListener("click", () => {
   if (timers.length) return stopBreathing();
   breathe.setAttribute("aria-pressed", "true");
+  // The orb grows for each breath in and settles for each breath out, three seconds apiece.
+  notice.dataset.breathing = "";
   breathStatus.hidden = false;
   [
     "Breathe in. Let your shoulders soften.",
