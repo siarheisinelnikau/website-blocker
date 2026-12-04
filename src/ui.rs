@@ -41,7 +41,8 @@ fn apply_theme(ctx: &egui::Context, theme: Theme) {
     visuals.panel_fill = Color32::from_rgb(245, 246, 250);
     visuals.override_text_color = Some(Color32::from_rgb(32, 39, 53));
     visuals.faint_bg_color = Color32::from_rgb(237, 240, 247);
-    visuals.extreme_bg_color = Color32::WHITE;
+    // Fields sit a shade below the white cards they are placed on.
+    visuals.extreme_bg_color = Color32::from_rgb(242, 244, 249);
     visuals.selection.bg_fill = Color32::from_rgb(214, 225, 255);
     visuals.widgets.inactive.bg_fill = Color32::from_rgb(235, 239, 247);
     visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(235, 239, 247);
@@ -73,6 +74,26 @@ fn apply_theme(ctx: &egui::Context, theme: Theme) {
     } else {
         Color32::from_rgb(32, 39, 53)
     };
+    // Cards are raised a step above the window and outlined by a quiet border.
+    let (border, raised) = if theme == Theme::Dark {
+        (Color32::from_rgb(45, 55, 76), Color32::from_rgb(27, 33, 48))
+    } else {
+        (Color32::from_rgb(222, 227, 237), Color32::WHITE)
+    };
+    visuals.window_fill = raised;
+    visuals.window_stroke.color = border;
+    visuals.widgets.noninteractive.bg_stroke.color = border;
+    for widget in [
+        &mut visuals.widgets.noninteractive,
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.open,
+    ] {
+        widget.corner_radius = egui::CornerRadius::same(8);
+    }
+    visuals.window_corner_radius = egui::CornerRadius::same(12);
+    visuals.menu_corner_radius = egui::CornerRadius::same(10);
     ctx.set_visuals(visuals);
 }
 
@@ -90,6 +111,174 @@ fn error_color(ui: &egui::Ui) -> Color32 {
         Color32::DARK_RED
     }
 }
+fn muted(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(171, 181, 199)
+    } else {
+        Color32::from_rgb(86, 97, 118)
+    }
+}
+/// The colour of a blocked website: the struck-through address on the block page.
+fn stop_color(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(240, 154, 134)
+    } else {
+        Color32::from_rgb(200, 87, 62)
+    }
+}
+
+/// One section of a page on a raised, outlined card.
+fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(ui.visuals().window_fill)
+        .stroke(egui::Stroke::new(1.0_f32, ui.visuals().window_stroke.color))
+        .corner_radius(14)
+        .inner_margin(egui::Margin::symmetric(18, 16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+fn section(ui: &mut egui::Ui, title: &str) {
+    ui.label(RichText::new(title).size(18.0).strong());
+}
+
+/// The app's mark: white focus rings on an accent tile, as in its icon.
+fn brand(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 7.0, ACCENT);
+    let center = rect.center();
+    painter.circle_stroke(center, 7.4, egui::Stroke::new(1.9_f32, Color32::WHITE));
+    painter.circle_filled(center, 2.9, Color32::WHITE);
+    ui.label(RichText::new("WebsiteBlocker").size(18.0).strong());
+}
+
+/// The page switcher: a pill track with the current page filled in the accent.
+fn nav(ui: &mut egui::Ui, items: &[(&str, bool)]) -> Option<usize> {
+    let track = if ui.visuals().dark_mode {
+        Color32::from_rgb(31, 38, 54)
+    } else {
+        Color32::from_rgb(234, 238, 246)
+    };
+    let mut clicked = None;
+    egui::Frame::new()
+        .fill(track)
+        .corner_radius(11)
+        .inner_margin(4.0)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
+                for (index, (label, selected)) in items.iter().enumerate() {
+                    let text = if *selected {
+                        RichText::new(*label).color(Color32::WHITE).strong()
+                    } else {
+                        RichText::new(*label)
+                    };
+                    let button = egui::Button::new(text)
+                        .fill(if *selected {
+                            ACCENT
+                        } else {
+                            Color32::TRANSPARENT
+                        })
+                        .stroke(egui::Stroke::NONE)
+                        .corner_radius(8)
+                        .min_size(egui::vec2(0.0, 30.0));
+                    if ui.add(button).clicked() {
+                        clicked = Some(index);
+                    }
+                }
+            });
+        });
+    clicked
+}
+
+/// A small no-entry sign in the blocked-website colour.
+fn stop_icon(ui: &mut egui::Ui, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
+    let color = stop_color(ui);
+    let center = rect.center();
+    let radius = size * 0.4;
+    let painter = ui.painter();
+    painter.circle_stroke(center, radius, egui::Stroke::new(1.6_f32, color));
+    let d = radius * std::f32::consts::FRAC_1_SQRT_2;
+    painter.line_segment(
+        [center + egui::vec2(-d, -d), center + egui::vec2(d, d)],
+        egui::Stroke::new(1.6_f32, color),
+    );
+}
+
+/// A blocked website with how often it has been stopped.
+fn site_chip(ui: &mut egui::Ui, site: &str, count: u64) {
+    let fill = if ui.visuals().dark_mode {
+        Color32::from_rgb(33, 41, 58)
+    } else {
+        Color32::from_rgb(241, 244, 250)
+    };
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, ui.visuals().window_stroke.color))
+        .corner_radius(99)
+        .inner_margin(egui::Margin {
+            left: 9,
+            right: 12,
+            top: 4,
+            bottom: 4,
+        })
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.horizontal(|ui| {
+                stop_icon(ui, 15.0);
+                ui.label(site);
+                if count > 0 {
+                    ui.label(RichText::new(count.to_string()).small().color(accent(ui)));
+                }
+            });
+        });
+}
+
+/// The session clock: the time left inside a ring that sweeps away each minute.
+fn session_clock(ui: &mut egui::Ui, remaining: i64) {
+    let size = 128.0;
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
+    let painter = ui.painter();
+    let center = rect.center();
+    let radius = size / 2.0 - 6.0;
+    let accent = accent(ui);
+    painter.circle_stroke(
+        center,
+        radius,
+        egui::Stroke::new(6.0_f32, ui.visuals().window_stroke.color),
+    );
+    let seconds = remaining.rem_euclid(60);
+    let share = if seconds == 0 {
+        1.0
+    } else {
+        seconds as f32 / 60.0
+    };
+    let points: Vec<egui::Pos2> = (0..=72)
+        .map(|i| {
+            let angle =
+                -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * share * i as f32 / 72.0;
+            center + egui::Vec2::angled(angle) * radius
+        })
+        .collect();
+    let end = *points.last().unwrap();
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(6.0_f32, accent),
+    ));
+    painter.circle_filled(end, 5.0, accent);
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        format!("{:02}:{:02}", remaining / 60, seconds),
+        egui::FontId::proportional(30.0),
+        ui.visuals().text_color(),
+    );
+}
 
 enum StateJob {
     Load,
@@ -106,7 +295,7 @@ enum UpdateJob {
 enum Event {
     ExternalState(State),
     Activity(website_blocker::activity::Activity),
-    State(Result<State, String>, bool, Option<splash::Artwork>),
+    State(Result<State, String>, bool),
     InstallResult(String),
     Update(Result<Option<Update>, String>),
     Progress(u64, Option<u64>),
@@ -261,7 +450,6 @@ impl App {
             .and_then(|value| value.split_once('|'))
             .map(|(screen, _)| screen);
         let capture_splash = capture_screen.and_then(SplashCapture::from_screen);
-        let may_show_splash = capture.is_none() || capture_splash.is_some();
         let state_wake = wake.clone();
         let state_store = store.clone();
         let state_events = event_tx.clone();
@@ -269,7 +457,6 @@ impl App {
             let mut last_setup: Option<Result<Overview, String>> = None;
             let mut last_revision = None;
             let mut last_activity = website_blocker::activity::Activity::default();
-            let mut first_load = true;
             while let Ok(job) = state_rx.recv() {
                 let event = match job {
                     StateJob::Load => {
@@ -284,16 +471,7 @@ impl App {
                         if let Ok(state) = &result {
                             last_revision = Some(state.revision);
                         }
-                        let artwork = if std::mem::take(&mut first_load) && may_show_splash {
-                            result
-                                .as_ref()
-                                .ok()
-                                .filter(|state| state.show_splash_on_launch)
-                                .and_then(|state| splash::artwork(state.theme))
-                        } else {
-                            None
-                        };
-                        Event::State(result, true, artwork)
+                        Event::State(result, true)
                     }
                     StateJob::Apply(change) => {
                         let reload_editor = matches!(&change, Change::Rules { .. });
@@ -301,7 +479,7 @@ impl App {
                         if let Ok(state) = &result {
                             last_revision = Some(state.revision);
                         }
-                        Event::State(result, reload_editor, None)
+                        Event::State(result, reload_editor)
                     }
                     StateJob::SetupScan(force) => {
                         let activity = website_blocker::activity::summary(&state_store);
@@ -494,7 +672,7 @@ impl App {
                         .into();
                     }
                 }
-                Event::State(result, mut reload_editor, artwork) => {
+                Event::State(result, mut reload_editor) => {
                     let initial_load = std::mem::take(&mut self.startup_pending);
                     self.busy = false;
                     match result {
@@ -507,7 +685,7 @@ impl App {
                                     self.capture_splash.map_or(self.motion.enabled(), |phase| {
                                         phase != SplashCapture::Reduced
                                     });
-                                self.splash = Some(Splash::new(ctx, animate, state.theme, artwork));
+                                self.splash = Some(Splash::new(animate, state.theme));
                             }
                             let clean = self.editor_clean();
                             let compatible_draft = self.editor_revision == self.state.revision;
@@ -621,181 +799,225 @@ impl App {
 
     fn focus(&mut self, ui: &mut egui::Ui) {
         let l = self.state.language;
-        if self.activity.total > 0 {
-            ui.horizontal(|ui| {
-                ui.colored_label(
-                    accent(ui),
-                    localized!(l, "{} distractions stopped", self.activity.total),
-                );
-                let mut sites = self.activity.sites.iter().collect::<Vec<_>>();
-                sites.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
-                for (site, count) in sites.into_iter().take(2) {
-                    ui.small(format!("{site} · {count}"));
-                }
-            });
-        }
         let now = Utc::now().timestamp();
-        let active = self.state.focus.as_ref().is_some_and(|f| f.end > now);
-        ui.heading(if active {
-            l.t("Your focus session")
-        } else {
-            l.t("Ready to focus?")
-        });
+        let session = self.state.focus.clone().filter(|f| f.end > now);
+        let active = session.is_some();
         if active && self.setup_loaded && !self.setup.connected() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(l.t("Your current browser rules have not been confirmed yet."));
-                if active && ui.button(l.t("Connect browser")).clicked() {
+                if ui.button(l.t("Connect browser")).clicked() {
                     self.tab = Tab::Browser;
                 }
             });
+            ui.add_space(6.0);
         }
-        ui.add_space(6.0);
-        egui::Frame::new()
-            .fill(ui.visuals().window_fill)
-            .corner_radius(12)
-            .inner_margin(16.0)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if active {
-                    ui.label(
-                        RichText::new(l.t("FOCUS IN PROGRESS"))
-                            .size(12.0)
-                            .strong()
-                            .color(accent(ui)),
-                    );
-                }
-                if let Some(focus) = &self.state.focus
-                    && focus.end > now
-                {
-                    let remaining = focus.end - now;
-                    ui.label(
-                        RichText::new(format!("{:02}:{:02}", remaining / 60, remaining % 60))
-                            .size(52.0)
-                            .color(accent(ui)),
-                    );
-                    let name = self
-                        .state
-                        .groups
-                        .iter()
-                        .find(|g| g.id == focus.group_id)
-                        .map_or(l.t("Website list"), |g| &g.name);
-                    ui.label(format!(
-                        "{name} · {}",
-                        if focus.locked {
-                            l.t("Locked until the timer ends")
-                        } else {
-                            l.t("Flexible session")
-                        }
-                    ));
-                } else {
-                    let previous = self.selected;
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(l.t("Website list"));
-                            egui::ComboBox::from_id_salt("focus-list")
-                                .width(260.0)
-                                .selected_text(
-                                    self.state
-                                        .groups
-                                        .iter()
-                                        .find(|g| g.id == self.selected)
-                                        .map_or(l.t("Choose a list"), |g| &g.name),
-                                )
-                                .show_ui(ui, |ui| {
-                                    for group in self.state.groups.iter().filter(|g| g.enabled) {
-                                        ui.selectable_value(
-                                            &mut self.selected,
-                                            group.id,
-                                            &group.name,
-                                        );
-                                    }
-                                });
-                        });
-                        ui.vertical(|ui| {
-                            ui.label(l.t("Duration"));
-                            egui::ComboBox::from_id_salt("duration")
-                                .width(160.0)
-                                .selected_text(if self.custom_duration {
-                                    l.t("Custom duration").to_string()
+        card(ui, |ui| {
+            if let Some(focus) = &session {
+                ui.label(
+                    RichText::new(l.t("FOCUS IN PROGRESS"))
+                        .size(12.0)
+                        .strong()
+                        .color(accent(ui)),
+                );
+                ui.add_space(4.0);
+                let name = self
+                    .state
+                    .groups
+                    .iter()
+                    .find(|g| g.id == focus.group_id)
+                    .map_or(l.t("Website list"), |g| &g.name);
+                ui.horizontal(|ui| {
+                    session_clock(ui, focus.end - now);
+                    ui.add_space(10.0);
+                    ui.vertical(|ui| {
+                        ui.add_space(30.0);
+                        ui.label(RichText::new(l.t("Your focus session")).size(24.0).strong());
+                        ui.label(
+                            RichText::new(format!(
+                                "{name} · {}",
+                                if focus.locked {
+                                    l.t("Locked until the timer ends")
                                 } else {
-                                    localized!(l, "{} minutes", self.minutes)
-                                })
-                                .show_ui(ui, |ui| {
-                                    for minutes in [25, 50, 90] {
-                                        if ui
-                                            .selectable_label(
-                                                !self.custom_duration && self.minutes == minutes,
-                                                localized!(l, "{minutes} minutes"),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.minutes = minutes;
-                                            self.custom_duration = false;
-                                        }
-                                    }
-                                    ui.selectable_value(
-                                        &mut self.custom_duration,
-                                        true,
-                                        l.t("Custom duration"),
-                                    );
-                                });
-                            if self.custom_duration {
-                                ui.add(
-                                    egui::DragValue::new(&mut self.minutes)
-                                        .range(1..=240)
-                                        .suffix(l.t(" min")),
-                                );
-                            }
-                        });
+                                    l.t("Flexible session")
+                                }
+                            ))
+                            .color(muted(ui)),
+                        );
                     });
-                    if previous != self.selected {
-                        self.load_editor();
-                    }
-                    ui.add_space(4.0);
-                    ui.checkbox(
-                        &mut self.locked,
-                        l.t("Lock session: no early stop or breaks"),
-                    );
-                    ui.add_space(4.0);
-                    if self.setup.connected() {
-                        if primary(ui, localized!(l, "Start {}-minute focus", self.minutes))
-                            .clicked()
-                        {
-                            self.submit(StateJob::Apply(Change::Start {
-                                group_id: self.selected,
-                                minutes: self.minutes,
-                                locked: self.locked,
-                            }));
+                });
+            } else {
+                ui.label(RichText::new(l.t("Ready to focus?")).size(26.0).strong());
+                ui.add_space(8.0);
+                let previous = self.selected;
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(l.t("Website list"));
+                        egui::ComboBox::from_id_salt("focus-list")
+                            .width(260.0)
+                            .selected_text(
+                                self.state
+                                    .groups
+                                    .iter()
+                                    .find(|g| g.id == self.selected)
+                                    .map_or(l.t("Choose a list"), |g| &g.name),
+                            )
+                            .show_ui(ui, |ui| {
+                                for group in self.state.groups.iter().filter(|g| g.enabled) {
+                                    ui.selectable_value(&mut self.selected, group.id, &group.name);
+                                }
+                            });
+                    });
+                    ui.vertical(|ui| {
+                        ui.label(l.t("Duration"));
+                        egui::ComboBox::from_id_salt("duration")
+                            .width(160.0)
+                            .selected_text(if self.custom_duration {
+                                l.t("Custom duration").to_string()
+                            } else {
+                                localized!(l, "{} minutes", self.minutes)
+                            })
+                            .show_ui(ui, |ui| {
+                                for minutes in [25, 50, 90] {
+                                    if ui
+                                        .selectable_label(
+                                            !self.custom_duration && self.minutes == minutes,
+                                            localized!(l, "{minutes} minutes"),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.minutes = minutes;
+                                        self.custom_duration = false;
+                                    }
+                                }
+                                ui.selectable_value(
+                                    &mut self.custom_duration,
+                                    true,
+                                    l.t("Custom duration"),
+                                );
+                            });
+                        if self.custom_duration {
+                            ui.add(
+                                egui::DragValue::new(&mut self.minutes)
+                                    .range(1..=240)
+                                    .suffix(l.t(" min")),
+                            );
                         }
-                    } else if primary(ui, l.t("Connect browser to start")).clicked() {
-                        self.tab = Tab::Browser;
-                        self.next_connection = Instant::now();
-                    }
+                    });
+                });
+                if previous != self.selected {
+                    self.load_editor();
                 }
-            });
-        ui.add_space(10.0);
-        if self.state.pause_until > now {
-            ui.label(localized!(
-                l,
-                "Blocking paused · {} seconds remaining",
-                self.state.pause_until - now
-            ));
-            if ui.button(l.t("Resume blocking")).clicked() {
-                self.submit(StateJob::Apply(Change::Resume));
+                ui.add_space(4.0);
+                ui.checkbox(
+                    &mut self.locked,
+                    l.t("Lock session: no early stop or breaks"),
+                );
+                ui.add_space(4.0);
+                if self.setup.connected() {
+                    if primary(ui, localized!(l, "Start {}-minute focus", self.minutes)).clicked() {
+                        self.submit(StateJob::Apply(Change::Start {
+                            group_id: self.selected,
+                            minutes: self.minutes,
+                            locked: self.locked,
+                        }));
+                    }
+                } else if primary(ui, l.t("Connect browser to start")).clicked() {
+                    self.tab = Tab::Browser;
+                    self.next_connection = Instant::now();
+                }
             }
-        }
-        egui::CollapsingHeader::new(l.t("Take a break or end a session")).default_open(active).show(ui, |ui| {
-            if self.state.locked(now) { ui.label(l.t("This session is locked. Blocking ends when its timer runs out.")); return; }
-            ui.small(l.t("Type TAKE A BREAK for a five-minute pause, or END FOCUS to stop a flexible session."));
-            ui.add(egui::TextEdit::singleline(&mut self.phrase).margin(egui::Margin::symmetric(8, 8)).desired_width(300.0).hint_text(l.t("Confirmation phrase")));
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(l.t("Take 5-minute break")).clicked() { self.submit(StateJob::Apply(Change::Break(self.phrase.clone()))); self.phrase.clear(); }
-                if ui.add_enabled(active, egui::Button::new(l.t("End session"))).clicked() { self.submit(StateJob::Apply(Change::Stop(self.phrase.clone()))); self.phrase.clear(); }
+        });
+        if self.state.pause_until > now {
+            ui.add_space(12.0);
+            card(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(localized!(
+                        l,
+                        "Blocking paused · {} seconds remaining",
+                        self.state.pause_until - now
+                    ));
+                    if ui.button(l.t("Resume blocking")).clicked() {
+                        self.submit(StateJob::Apply(Change::Resume));
+                    }
+                });
             });
-            ui.small(l.t("One break per 30 minutes. Scheduled blocks continue after a focus session ends."));
+        }
+        ui.add_space(12.0);
+        self.blocked_overview(ui, session.as_ref().map_or(self.selected, |f| f.group_id));
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            egui::CollapsingHeader::new(l.t("Take a break or end a session")).default_open(active).show(ui, |ui| {
+                if self.state.locked(now) { ui.label(l.t("This session is locked. Blocking ends when its timer runs out.")); return; }
+                ui.small(l.t("Type TAKE A BREAK for a five-minute pause, or END FOCUS to stop a flexible session."));
+                ui.add(egui::TextEdit::singleline(&mut self.phrase).margin(egui::Margin::symmetric(8, 8)).desired_width(300.0).hint_text(l.t("Confirmation phrase")));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(l.t("Take 5-minute break")).clicked() { self.submit(StateJob::Apply(Change::Break(self.phrase.clone()))); self.phrase.clear(); }
+                    if ui.add_enabled(active, egui::Button::new(l.t("End session"))).clicked() { self.submit(StateJob::Apply(Change::Stop(self.phrase.clone()))); self.phrase.clear(); }
+                });
+                ui.small(l.t("One break per 30 minutes. Scheduled blocks continue after a focus session ends."));
+            });
         });
         ui.add_space(8.0);
-        ui.small(l.t("Schedules keep running when this window is closed."));
+        ui.label(
+            RichText::new(l.t("Schedules keep running when this window is closed."))
+                .small()
+                .color(muted(ui)),
+        );
+    }
+
+    /// The websites a list keeps out during focus, with how often each has been stopped.
+    fn blocked_overview(&self, ui: &mut egui::Ui, group_id: u32) {
+        let l = self.state.language;
+        let patterns = self
+            .state
+            .groups
+            .iter()
+            .find(|g| g.id == group_id)
+            .map(|g| g.patterns.as_slice())
+            .unwrap_or_default();
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                section(ui, l.t("Blocked during focus"));
+                if self.activity.total > 0 {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(localized!(
+                                l,
+                                "{} distractions stopped",
+                                self.activity.total
+                            ))
+                            .strong()
+                            .color(accent(ui)),
+                        );
+                    });
+                }
+            });
+            ui.add_space(4.0);
+            if patterns.is_empty() {
+                ui.label(
+                    RichText::new(l.t("Add websites to this list in Websites.")).color(muted(ui)),
+                );
+                return;
+            }
+            const SHOWN: usize = 16;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                for pattern in patterns.iter().take(SHOWN) {
+                    let count = self
+                        .activity
+                        .sites
+                        .get(&pattern.domain)
+                        .copied()
+                        .unwrap_or(0);
+                    site_chip(ui, &pattern.text(), count);
+                }
+                if patterns.len() > SHOWN {
+                    ui.label(
+                        RichText::new(format!("+{}", patterns.len() - SHOWN)).color(muted(ui)),
+                    );
+                }
+            });
+        });
     }
 
     fn save_rules(&mut self, delete: bool) -> Result<(), String> {
@@ -851,7 +1073,9 @@ impl App {
                 l.t("Editing is locked until your focus timer ends."),
             );
         }
+        ui.add_space(4.0);
         ui.add_enabled_ui(!self.state.locked(Utc::now().timestamp()), |ui| {
+            card(ui, |ui| {
             let previous = self.selected;
             ui.horizontal_wrapped(|ui| {
                 egui::ComboBox::from_id_salt("rule-list").width(230.0)
@@ -862,12 +1086,19 @@ impl App {
                     self.name = l.t("New focus list").into(); self.enabled = true; self.patterns.clear(); self.schedules.clear();
                 } else if previous != self.selected { self.load_editor(); }
             });
+            ui.add_space(4.0);
             ui.horizontal(|ui| { ui.label(l.t("Name")); ui.add(egui::TextEdit::singleline(&mut self.name).margin(egui::Margin::symmetric(8, 8)).desired_width(270.0)); ui.checkbox(&mut self.enabled, l.t("Enabled")); });
-            ui.label(RichText::new(l.t("Websites to block")).strong());
-            ui.add(egui::TextEdit::multiline(&mut self.patterns).desired_rows(4).desired_width(f32::INFINITY).hint_text("example.com\nvideo.example.com/shorts"));
+            });
+            ui.add_space(12.0);
+            card(ui, |ui| {
+            section(ui, l.t("Websites to block"));
+            ui.add(egui::TextEdit::multiline(&mut self.patterns).desired_rows(5).margin(egui::Margin::symmetric(10, 8)).desired_width(f32::INFINITY).hint_text("example.com\nvideo.example.com/shorts"));
             egui::CollapsingHeader::new(l.t("Website matching help")).show(ui, |ui| {
                 ui.small(l.t("One website per line. example.com includes subdomains; =example.com is an exact host. /path is a case-sensitive prefix. Use domains without https://."));
             });
+            });
+            ui.add_space(12.0);
+            card(ui, |ui| {
             egui::CollapsingHeader::new(localized!(l, "Weekly schedules ({})", self.schedules.len())).default_open(!self.schedules.is_empty()).show(ui, |ui| {
                 let mut remove = None;
                 for (index, schedule) in self.schedules.iter_mut().enumerate() {
@@ -887,11 +1118,15 @@ impl App {
                 if ui.add_enabled(self.schedules.len() < 14, egui::Button::new(l.t("Add schedule"))).clicked() { self.schedules.push(ScheduleDraft::default()); }
                 ui.small(l.t("Use a named timezone, e.g. Europe/Minsk. Overnight ranges belong to their start day."));
             });
+            });
+            ui.add_space(12.0);
+            card(ui, |ui| {
             egui::CollapsingHeader::new(l.t("Always allowed websites")).default_open(!self.allowlist.is_empty()).show(ui, |ui| {
                 ui.small(l.t("Exceptions take priority over every active list."));
-                ui.add(egui::TextEdit::multiline(&mut self.allowlist).desired_rows(2).desired_width(f32::INFINITY).hint_text("help.example.com"));
+                ui.add(egui::TextEdit::multiline(&mut self.allowlist).desired_rows(2).margin(egui::Margin::symmetric(10, 8)).desired_width(f32::INFINITY).hint_text("help.example.com"));
             });
-            ui.add_space(8.0);
+            });
+            ui.add_space(14.0);
             ui.horizontal_wrapped(|ui| {
                 if primary(ui, l.t("Save changes")).clicked() && let Err(error) = self.save_rules(false) { self.message = error; }
                 if ui.button(l.t("Discard edits")).clicked() { self.submit(StateJob::Load); }
@@ -910,7 +1145,7 @@ impl App {
     }
     fn connection_card(&mut self, ui: &mut egui::Ui) {
         let l = self.state.language;
-        ui.label(RichText::new(l.t("Browser connection")).size(19.0).strong());
+        section(ui, l.t("Browser connection"));
         let label = if self.setup.chrome.connected && self.setup.edge.connected {
             l.t("Chrome and Edge are connected")
         } else if self.setup.chrome.connected {
@@ -1109,105 +1344,109 @@ impl App {
                 ui.small(format!("WebsiteBlocker {}", updater::VERSION));
             });
         });
-        ui.add_space(10.0);
-        ui.label(RichText::new(l.t("Appearance")).size(19.0).strong());
-        let mut language = self.state.language;
-        let mut theme = self.state.theme;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(l.t("Language"));
-            egui::ComboBox::from_id_salt("language")
-                .selected_text(language.native_name())
-                .width(160.0)
-                .show_ui(ui, |ui| {
-                    for value in Language::ALL {
-                        ui.selectable_value(&mut language, value, value.native_name());
-                    }
-                });
-            ui.label(l.t("Theme"));
-            ui.selectable_value(&mut theme, Theme::Light, l.t("Light"));
-            ui.selectable_value(&mut theme, Theme::Dark, l.t("Dark"));
-        });
-        if language != self.state.language || theme != self.state.theme {
-            self.state.language = language;
-            self.state.theme = theme;
-            apply_theme(ui.ctx(), theme);
-            self.applied_theme = theme;
-            self.submit(StateJob::Apply(Change::Appearance { language, theme }));
-        }
-        ui.small(
-            l.t("Language and theme also apply to the browser companion after its next sync."),
-        );
-        let mut show_splash = self.state.show_splash_on_launch;
-        if ui
-            .checkbox(&mut show_splash, l.t("Show splash screen on launch"))
-            .changed()
-        {
-            self.submit(StateJob::Apply(Change::ShowSplashOnLaunch(show_splash)));
-        }
         ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
-        self.connection_card(ui);
-        ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
-        ui.label(RichText::new(l.t("Updates")).size(19.0).strong());
-        ui.horizontal_wrapped(|ui| {
-            let mut startup = self.state.startup_updates;
+        card(ui, |ui| {
+            section(ui, l.t("Appearance"));
+            let mut language = self.state.language;
+            let mut theme = self.state.theme;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(l.t("Language"));
+                egui::ComboBox::from_id_salt("language")
+                    .selected_text(language.native_name())
+                    .width(160.0)
+                    .show_ui(ui, |ui| {
+                        for value in Language::ALL {
+                            ui.selectable_value(&mut language, value, value.native_name());
+                        }
+                    });
+                ui.label(l.t("Theme"));
+                ui.selectable_value(&mut theme, Theme::Light, l.t("Light"));
+                ui.selectable_value(&mut theme, Theme::Dark, l.t("Dark"));
+            });
+            if language != self.state.language || theme != self.state.theme {
+                self.state.language = language;
+                self.state.theme = theme;
+                apply_theme(ui.ctx(), theme);
+                self.applied_theme = theme;
+                self.submit(StateJob::Apply(Change::Appearance { language, theme }));
+            }
+            ui.label(
+                RichText::new(l.t(
+                    "Language and theme also apply to the browser companion after its next sync.",
+                ))
+                .small()
+                .color(muted(ui)),
+            );
+            let mut show_splash = self.state.show_splash_on_launch;
             if ui
-                .checkbox(&mut startup, l.t("Check for updates on startup"))
+                .checkbox(&mut show_splash, l.t("Show splash screen on launch"))
                 .changed()
             {
-                self.submit(StateJob::Apply(Change::StartupUpdates(startup)));
-            }
-            if ui
-                .add_enabled(
-                    !self.update_busy,
-                    egui::Button::new(l.t("Check for updates")),
-                )
-                .clicked()
-            {
-                self.update_job(UpdateJob::Check);
+                self.submit(StateJob::Apply(Change::ShowSplashOnLaunch(show_splash)));
             }
         });
-        if !self.update_message.is_empty() {
-            ui.label(l.message(&self.update_message));
-        }
-        if let Some(update) = self.available.clone() {
-            ui.label(localized!(
+        ui.add_space(12.0);
+        card(ui, |ui| self.connection_card(ui));
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            section(ui, l.t("Updates"));
+            ui.horizontal_wrapped(|ui| {
+                let mut startup = self.state.startup_updates;
+                if ui
+                    .checkbox(&mut startup, l.t("Check for updates on startup"))
+                    .changed()
+                {
+                    self.submit(StateJob::Apply(Change::StartupUpdates(startup)));
+                }
+                if ui
+                    .add_enabled(
+                        !self.update_busy,
+                        egui::Button::new(l.t("Check for updates")),
+                    )
+                    .clicked()
+                {
+                    self.update_job(UpdateJob::Check);
+                }
+            });
+            if !self.update_message.is_empty() {
+                ui.label(l.message(&self.update_message));
+            }
+            if let Some(update) = self.available.clone() {
+                ui.label(localized!(
                 l,
                 "Version {} is available. Your settings will be preserved; the app will restart.",
                 update.version
             ));
-            if ui
-                .add_enabled(
-                    !self.update_busy,
-                    egui::Button::new(
-                        RichText::new(l.t("Download and install")).color(Color32::WHITE),
+                if ui
+                    .add_enabled(
+                        !self.update_busy,
+                        egui::Button::new(
+                            RichText::new(l.t("Download and install")).color(Color32::WHITE),
+                        )
+                        .fill(ACCENT),
                     )
-                    .fill(ACCENT),
-                )
-                .clicked()
-            {
-                self.update_job(UpdateJob::Install(Box::new(update)));
+                    .clicked()
+                {
+                    self.update_job(UpdateJob::Install(Box::new(update)));
+                }
             }
-        }
-        if let Some((done, total)) = self.progress {
-            if let Some(total) = total.filter(|value| *value > 0) {
-                ui.add(egui::ProgressBar::new(done as f32 / total as f32).show_percentage());
+            if let Some((done, total)) = self.progress {
+                if let Some(total) = total.filter(|value| *value > 0) {
+                    ui.add(egui::ProgressBar::new(done as f32 / total as f32).show_percentage());
+                }
+                ui.small(localized!(l, "Downloaded {} KiB", done / 1024));
             }
-            ui.small(localized!(l, "Downloaded {} KiB", done / 1024));
-        }
-        if !self.install_result.is_empty() {
-            ui.label(localized!(l, "Last installation: {}", self.install_result));
-        }
+            if !self.install_result.is_empty() {
+                ui.label(localized!(l, "Last installation: {}", self.install_result));
+            }
+        });
         ui.add_space(12.0);
-        ui.separator();
-        ui.add_space(8.0);
-        egui::CollapsingHeader::new(l.t("Local data & privacy")).show(ui, |ui| {
+        card(ui, |ui| {
+            egui::CollapsingHeader::new(l.t("Local data & privacy")).show(ui, |ui| {
             ui.label(localized!(l, "Settings: {}", self.store_dir.display()));
             ui.label(l.t("Browsing history and page content are not recorded. Update checks contact GitHub. Rules stay local."));
             ui.small(l.t("Chrome works independently. Connect the desktop to sync lists, schedules, sessions and appearance. This is a voluntary focus tool."));
+        });
         });
     }
 }
@@ -1297,7 +1536,7 @@ impl App {
     }
 
     pub fn filter_splash_input(&mut self, input: &mut egui::RawInput) {
-        if self.splash.is_some()
+        if let Some(splash) = &mut self.splash
             && input.events.iter().any(|event| {
                 matches!(
                     event,
@@ -1310,8 +1549,8 @@ impl App {
                 )
             })
         {
-            // Dismiss immediately and keep the same press away from the work surface.
-            self.splash = None;
+            // Run the ending at once and keep the press away from the work surface.
+            splash.dismiss(Instant::now());
             input.events.clear();
         }
     }
@@ -1338,46 +1577,64 @@ impl App {
         {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("◎  WebsiteBlocker")
-                        .size(19.0)
-                        .strong()
-                        .color(accent(ui)),
-                );
-                ui.separator();
-                ui.selectable_value(&mut self.tab, Tab::Focus, l.t("Focus"));
-                ui.selectable_value(&mut self.tab, Tab::Rules, l.t("Websites"));
-                if ui
-                    .selectable_label(
-                        matches!(self.tab, Tab::Settings | Tab::Browser),
-                        l.t("Settings"),
-                    )
-                    .clicked()
-                {
-                    self.tab = Tab::Settings;
+        let header = if ctx.style().visuals.dark_mode {
+            Color32::from_rgb(23, 28, 39)
+        } else {
+            Color32::WHITE
+        };
+        egui::TopBottomPanel::top("header")
+            .frame(
+                egui::Frame::new()
+                    .fill(header)
+                    .inner_margin(egui::Margin::symmetric(18, 10)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    brand(ui);
+                    ui.add_space(12.0);
+                    let pages = [
+                        (l.t("Focus"), self.tab == Tab::Focus),
+                        (l.t("Websites"), self.tab == Tab::Rules),
+                        (
+                            l.t("Settings"),
+                            matches!(self.tab, Tab::Settings | Tab::Browser),
+                        ),
+                    ];
+                    match nav(ui, &pages) {
+                        Some(0) => self.tab = Tab::Focus,
+                        Some(1) => self.tab = Tab::Rules,
+                        Some(_) => self.tab = Tab::Settings,
+                        None => {}
+                    }
+                });
+                if let Some(update) = &self.available {
+                    ui.label(localized!(
+                        l,
+                        "Update {} available — open Settings to install.",
+                        update.version
+                    ));
                 }
             });
-            ui.add_space(4.0);
-            if let Some(update) = &self.available {
-                ui.label(localized!(
-                    l,
-                    "Update {} available — open Settings to install.",
-                    update.version
-                ));
-            }
-        });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.label(l.message(&self.message));
-            if self.busy {
-                ui.small(l.t("Saving or loading…"));
-            }
-            if !self.ready && ui.button(l.t("Retry loading settings")).clicked() {
-                self.submit(StateJob::Load);
-            }
-        });
+        egui::TopBottomPanel::bottom("status")
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(egui::Margin::symmetric(18, 6)),
+            )
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(l.message(&self.message))
+                        .small()
+                        .color(muted(ui)),
+                );
+                if self.busy {
+                    ui.small(l.t("Saving or loading…"));
+                }
+                if !self.ready && ui.button(l.t("Retry loading settings")).clicked() {
+                    self.submit(StateJob::Load);
+                }
+            });
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -1408,21 +1665,17 @@ impl App {
                         Tab::Settings => self.settings(ui),
                         Tab::Browser => self.browser_setup(ui),
                     });
-                    if self.tab == Tab::Focus {
-                        ui.add_space(12.0);
-                        self.draw_scene(ui, progress, l);
-                    }
                 });
             });
-        if let Some(elapsed) = self
+        let painted = self
             .splash
-            .as_mut()
-            .and_then(|splash| splash.paint(ctx, l.t("Less distraction. More intention.")))
-        {
-            return Some(elapsed);
+            .as_mut()?
+            .paint(ctx, l.t("Less distraction. More intention."));
+        if painted.is_none() {
+            self.splash = None;
+            splash::release(ctx);
         }
-        self.splash = None;
-        None
+        painted
     }
 }
 
@@ -1506,7 +1759,7 @@ mod tests {
     }
 
     #[test]
-    fn closing_splash_consumes_the_press_before_workspace_layout() {
+    fn a_press_runs_the_splash_ending_and_never_reaches_the_workspace() {
         let context = egui::Context::default();
         std::fs::create_dir_all(".test-output").unwrap();
         let data = tempfile::tempdir_in(".test-output").unwrap();
@@ -1541,14 +1794,34 @@ mod tests {
                 force: None,
             },
         ] {
-            app.splash = Some(Splash::new(&context, true, Theme::Dark, None));
-            let mut input = egui::RawInput {
-                events: vec![event],
+            let mut splash = Splash::new(true, Theme::Dark);
+            splash.presented(Instant::now());
+            app.splash = Some(splash);
+            let press = |event: &egui::Event| egui::RawInput {
+                events: vec![event.clone()],
                 ..Default::default()
             };
+            let mut input = press(&event);
             app.filter_splash_input(&mut input);
             assert!(input.events.is_empty());
-            let _ = context.run(input, |ctx| assert!(app.render(ctx).is_none()));
+            // The ending plays over the still covered workspace before it hands over.
+            let _ = context.run(input, |ctx| assert!(app.render(ctx).is_some()));
+            let mut again = press(&event);
+            app.filter_splash_input(&mut again);
+            assert!(again.events.is_empty());
+            app.splash
+                .as_mut()
+                .unwrap()
+                .rewind(Duration::from_millis(340));
+            let _ = context.run(egui::RawInput::default(), |ctx| {
+                assert!(app.render(ctx).is_none())
+            });
+            assert!(app.splash.is_none());
+            assert!(
+                context
+                    .layer_transform_to_global(egui::LayerId::background())
+                    .is_none()
+            );
         }
     }
 

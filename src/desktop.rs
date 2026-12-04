@@ -81,6 +81,8 @@ struct View {
     last_shapes: Vec<egui::epaint::ClippedShape>,
     last_pixels_per_point: f32,
     rendered_size: [u32; 2],
+    /// Hidden from the screen by DWM until its first frame is presented.
+    cloaked: bool,
 }
 
 struct Capture {
@@ -246,6 +248,9 @@ impl Host {
         }
         buffer.present().map_err(|e| e.to_string())?;
         view.needs_present = false;
+        if std::mem::take(&mut view.cloaked) {
+            cloak(&view.window, false);
+        }
         self.report.counters.presents += 1;
         self.report.counters.present_max_ms = self
             .report
@@ -339,6 +344,10 @@ impl Host {
             view.rendered_size = view.size;
             let primitives = self.ctx.tessellate(output.shapes, output.pixels_per_point);
             let raster_start = Instant::now();
+            // The splash steps the workspace back from the window edges; start its frames clean.
+            if splash_elapsed.is_some() {
+                view.bitmap.fill(clear_color);
+            }
             view.renderer.render(
                 &mut BufferMutRef::new(&mut view.bitmap, width as usize, height as usize),
                 &primitives,
@@ -550,6 +559,9 @@ impl ApplicationHandler<Wake> for Host {
                     .map_err(|e| e.to_string())?,
             );
             configure_window_icons(&window)?;
+            // Keep the window off the screen until its first frame is presented, so it never
+            // shows an unpainted (white) client area before the splash or the workspace.
+            let cloaked = cloak(&window, true);
             #[cfg(windows)]
             if self.app.diagnostic {
                 use winit::platform::windows::WindowExtWindows;
@@ -558,9 +570,6 @@ impl ApplicationHandler<Wake> for Host {
             #[cfg(windows)]
             if let Some(placement) = &self.placement {
                 self.report.restored_bounds = placement.restored_bounds(&window);
-                if !waiting_for_settings {
-                    window.set_visible(true);
-                }
             }
             trace(&self.diagnostic, "window created: create GDI surface");
             let context = softbuffer::Context::new(event_loop.owned_display_handle())
@@ -583,6 +592,11 @@ impl ApplicationHandler<Wake> for Host {
                 None,
                 None,
             );
+            // Show a restored window only once it can paint, so its first frame is the splash
+            // or the workspace rather than an unpainted client area.
+            if restoring && !waiting_for_settings {
+                window.set_visible(true);
+            }
             Ok(View {
                 window,
                 surface,
@@ -598,6 +612,7 @@ impl ApplicationHandler<Wake> for Host {
                 last_shapes: vec![],
                 last_pixels_per_point: 0.0,
                 rendered_size: [0, 0],
+                cloaked,
             })
         })();
         match result {
@@ -850,6 +865,36 @@ fn configure_window_icons(window: &Window) -> Result<(), String> {
 #[cfg(not(windows))]
 fn configure_window_icons(_window: &Window) -> Result<(), String> {
     Ok(())
+}
+
+/// Hides or shows a window through DWM without changing its visibility; answers whether the
+/// window is now cloaked.
+#[cfg(windows)]
+fn cloak(window: &Window, cloaked: bool) -> bool {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
+    let value = i32::from(cloaked);
+    // SAFETY: The handle belongs to this live window and the attribute is a 4-byte BOOL.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            handle.hwnd.get() as _,
+            DWMWA_CLOAK as u32,
+            (&value as *const i32).cast(),
+            4,
+        )
+    };
+    cloaked && result >= 0
+}
+
+#[cfg(not(windows))]
+fn cloak(_window: &Window, _cloaked: bool) -> bool {
+    false
 }
 
 #[cfg(windows)]
