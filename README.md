@@ -19,9 +19,9 @@ No Windows app, native registration, local server, account or network request is
 - Focus timers from 1 to 240 minutes. Flexible sessions allow deliberate stopping. Locked sessions protect rules, early stopping and breaks until their original timer ends.
 - Recurring weekday schedules in named IANA timezones, including overnight ranges and daylight-saving transitions. Rules remain available without a desktop sync; the browser refreshes its own policy rather than expiring it after eight days.
 - Five-minute breaks, at most once per 30 minutes, requiring `TAKE A BREAK`. Ending a flexible session requires `END FOCUS`; scheduled blocks continue independently.
-- A static offline block notice shows the configured website, active list and local attempt counts. The browser’s Focus studio keeps sessions, website lists, activity and settings in separate tabs.
+- An offline block page shows the configured website struck through, the active list and local attempt counts. A short scene plays the block: a steel shutter drops over the page and a no-entry sign stamps onto it. A breathing exercise is one click away, and reduced-motion settings show the finished scene at once. The browser’s Focus studio keeps sessions, website lists, activity and settings in separate tabs.
 - Real blocked-visit counters, today's count, top configured domains and 30 recent attempts. Reloading the block page does not count again. These measure blocked visits; the app does not invent hours saved or productivity scores.
-- Desktop arrival/section transitions, spring motion, website interception and two-way packet animation on the Chrome/Edge connection page. The CPU/GDI renderer stops producing frames after transitions settle. Windows' client-area animation preference is respected.
+- Desktop arrival/section transitions, a session clock, the websites a list blocks during focus, and two-way packet animation on the Chrome/Edge connection page. The CPU/GDI renderer stops producing frames after transitions settle. Windows' client-area animation preference is respected.
 - Six interface languages: English, Русский, Français, Deutsch, Español and Italiano. Dark is the default. Choose Light or Dark in Appearance, and your selection is saved and synchronized. Personal list names and website addresses remain unchanged.
 
 Example website patterns:
@@ -96,15 +96,15 @@ Browser captures with local example-domain fixtures.
 
 ![Browser website list editor with recurring schedules and global exceptions](docs/images/extension-websites.png)
 
-![Static block notice identifying the configured website, reason and activity totals](docs/images/blocked.png)
+![Block page with a shutter and a no-entry sign over the blocked website, its list and activity totals](docs/images/blocked.png)
 
-![Static block notice in the light theme](docs/images/blocked-light.png)
+![Block page in the light theme](docs/images/blocked-light.png)
 
 ### Windows desktop (v0.7.3 captures)
 
 Client-area captures use the same CPU/GDI renderer as the Windows app.
 
-![Desktop focus setup with a website interception scene](docs/images/focus.png)
+![Desktop focus setup with the websites the list blocks during focus](docs/images/focus.png)
 
 ![Desktop website and recurring schedule editor](docs/images/rules.png)
 
@@ -116,11 +116,11 @@ Client-area captures use the same CPU/GDI renderer as the Windows app.
 
 ![Russian desktop settings in the dark theme](docs/images/settings-ru-dark.png)
 
-![Opening of the launch animation, with three illustrated browser tabs](docs/images/splash.png)
+![Launch intro: a browser opens a feed of videos and the pointer reaches for one](docs/images/splash.png)
 
-![Distraction tabs are blocked as the work tab takes focus](docs/images/splash-reveal.png)
+![A steel shutter has dropped over the page and the no-entry sign charges in the accent](docs/images/splash-reveal.png)
 
-![The work tab opens into the live Focus workspace](docs/images/splash-handoff.png)
+![The iris opens from the sign onto the live Focus workspace](docs/images/splash-handoff.png)
 
 ## Privacy and limits
 
